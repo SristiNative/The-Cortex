@@ -335,6 +335,9 @@ async def register(
         user_id=user_id,
         refresh_ttl_days=REFRESH_TOKEN_EXPIRE_DAYS,
     )
+    # The yielded DB session commits only after the body is sent. The client
+    # uses this token on the next request, so the new user must be visible first.
+    await session.commit()
 
     return {
         "access_token": access,
