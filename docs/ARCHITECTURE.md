@@ -9,7 +9,7 @@ data model, and key design decisions.
 ## User journey
 
 After authentication the SPA lands on **`/audit-simulator`**.
-The learner picks a framework (ISO 27001:2022 or GDPR) and an
+The learner picks ISO 27001:2022 (GDPR mapping planned) and an
 audit type, then **Run Assessment** opens the Learning Loop at
 `/learning`. Direct `/learning` access still lists all active
 scenarios. The old Intelligence demo at `/intelligence/simulator`
@@ -68,7 +68,7 @@ Authenticated operator snapshot (JWT required — not on public `/api/v1/system/
 
 Astra GRC registers 10 authoritative compliance frameworks with 100% frontend/backend parity (`compliance/registry.py` ↔ `frontend/src/lib/frameworkRegistry.ts`):
 - **ISO 27001:2022** (`iso27001-2022`)
-- **GDPR** (`gdpr-2016-679`)
+- **GDPR** (`gdpr-2016-679`) — GDPR mapping planned
 - **NIS2** (`nis2-2022-2555`)
 - **DORA** (`dora-2022-2554`) — Digital Operational Resilience Act (ICT Risk, Incident Reporting, Resilience Testing, Third-Party Risk, Information Sharing)
 - **ISO/IEC 42001:2023** (`iso42001-2023`) — Artificial Intelligence Management System (AIMS)

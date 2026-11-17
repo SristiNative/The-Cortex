@@ -22,7 +22,8 @@ Counts below are taken from the seed migrations (`migrations/019`–`024`), not 
 
 | Framework | Status | Practices |
 |-----------|--------|-----------|
-| ISO 27001, NIST CSF, NIS2, DORA, GDPR, SOC 2, ISO 42001 | Live in the Practice Library | **15** reviewed practices |
+| ISO 27001, NIST CSF, NIS2, DORA, SOC 2, ISO 42001 | Live in the Practice Library | **15** reviewed practices |
+| GDPR | GDPR mapping planned | — |
 
 ISO 27001 track:
 

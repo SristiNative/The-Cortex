@@ -20,7 +20,7 @@
 
 ### Flow 2 — Frame an audit (1 min)
 
-1. Step A — choose **ISO 27001:2022** (GDPR is enabled; SOC 2 shows Coming Soon)
+1. Step A — choose **ISO 27001:2022** (GDPR mapping planned; SOC 2 shows Coming Soon)
 2. Step B — choose an audit type: New Audit, Routine Inspection, Post-Incident Review, or Targeted Investigation
 3. Click **Run Assessment** → Learning Loop (`/learning`)
 
