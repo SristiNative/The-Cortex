@@ -261,6 +261,11 @@ async def update_cohort(
     values = body.model_dump(exclude_unset=True)
     if not values:
         raise HTTPException(status_code=400, detail="No cohort changes supplied")
+    # The statement names every column bind. Passing only exclude_unset keys
+    # raises InvalidRequestError before COALESCE can keep the stored value.
+    # None (omitted field, or JSON null) leaves the column. An explicit empty
+    # description still writes, because '' is not NULL. name, description, and
+    # status are NOT NULL, so there is no separate "clear to NULL" flag.
     row = (
         await db.execute(
             text(
@@ -273,7 +278,13 @@ async def update_cohort(
                 RETURNING *
                 """
             ),
-            {"id": cohort_id, "org_id": effective, **values},
+            {
+                "id": cohort_id,
+                "org_id": effective,
+                "name": values.get("name"),
+                "description": values.get("description"),
+                "status": values.get("status"),
+            },
         )
     ).mappings().first()
     if row is None:
