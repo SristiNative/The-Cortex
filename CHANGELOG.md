@@ -6,6 +6,10 @@ Release lines **v0.1.0–v0.7.x** below reflect repository tags and merge histor
 
 ## [Unreleased]
 
+### Security
+
+- **Dependency audit:** floor `pypdf` at 6.21.4 (stay on 6.x; 7.x is a separate major) and `opentelemetry-api` at 1.45.2 so `pip-audit` is clean. Removed the unused `moto` dev extra, which was the only reason `boto3`, `botocore`, and `python-dateutil` were locked.
+
 ### Added
 
 - **Practice library and learner workflows.** Fifteen reviewed practices, practice history with continue and review, organisation profile editing, account password change, and an unpublished customer scenario studio.
