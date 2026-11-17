@@ -19,23 +19,11 @@ os.environ.pop("GOOGLE_API_KEY", None)
 # Historical Cortex tests remain readable during repository extraction but are
 # not part of the Astra CE runtime or release gate.
 collect_ignore = [
-    "test_api_assessments.py",
-    "test_api_compliance_overview.py",
-    "test_api_findings.py",
     "test_api_frameworks.py",
     "test_api_posture.py",
-    "test_api_system.py",
-    "test_assessment_engine.py",
-    "test_assessment_llm.py",
-    "test_audit_chain_read.py",
-    "test_audit_decision.py",
-    "test_audit_worker.py",
     "test_control_posture.py",
-    "test_evidence_persistence.py",
     "test_gaps_from_competency.py",
     "test_grader.py",
-    "test_human_review_persistence.py",
-    "test_ingestion.py",
     "test_llm_providers.py",
     "test_rbac.py",
 ]
