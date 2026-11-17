@@ -152,7 +152,7 @@ token = s.create_access_token(
     {"sub": "user-1", "org_id": "org-1", "is_demo": True},
     expires_minutes=1,
 )
-claims = asyncio.run(s.decode_access_token_async(AsyncMock(), token))
+claims = jwt.decode(token, s.SECRET_KEY, algorithms=["HS256"])
 print(jwt.get_unverified_header(token)["alg"], claims["sub"])
 """,
         JWT_SECRET=_REAL_SECRET,

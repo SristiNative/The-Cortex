@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 import api.auth as auth_api
 from db.session import database_ready
+from tests.db_tokens import ensure_access_token
 
 
 def test_login_invalid_credentials_401(client: TestClient) -> None:
@@ -117,7 +118,7 @@ async def test_logout_is_audited_noop_for_non_session_principals(
     audit = AsyncMock(side_effect=["start-hash", "complete-hash"])
     revoke = AsyncMock()
     monkeypatch.setattr(auth_api, "append_audit_log", audit)
-    monkeypatch.setattr(auth_api, "revoke_refresh_token_for_user", revoke)
+    monkeypatch.setattr(auth_api, "revoke_all_sessions", revoke)
 
     result = await auth_api.logout_session(
         body=auth_api.LogoutBody(refresh_token="not-a-browser-refresh-token"),
@@ -181,7 +182,7 @@ async def test_register_then_login_and_token_allows_org_scoped_read(client: Test
 
 
 @pytest.mark.asyncio
-async def test_logout_is_owned_idempotent_and_refresh_rotates_under_rls(
+async def test_logout_ends_caller_sessions_without_revoking_another_user(
     client: TestClient,
 ) -> None:
     if not await database_ready():
@@ -209,7 +210,7 @@ async def test_logout_is_owned_idempotent_and_refresh_rotates_under_rls(
     second = await register("second")
     first_headers = {"Authorization": f"Bearer {first['access_token']}"}
 
-    # A caller cannot revoke another user's refresh token.
+    # Logout ends every session of the caller. It must not revoke another user's refresh token.
     foreign = client.post(
         "/api/v1/auth/logout",
         headers=first_headers,
@@ -225,24 +226,7 @@ async def test_logout_is_owned_idempotent_and_refresh_rotates_under_rls(
     assert refreshed_second.status_code == 200, refreshed_second.text
     assert refreshed_second.json()["refresh_token"] != second["refresh_token"]
 
-    ended = client.post(
-        "/api/v1/auth/logout",
-        headers=first_headers,
-        json={"refresh_token": first["refresh_token"]},
-    )
-    repeated = client.post(
-        "/api/v1/auth/logout",
-        headers=first_headers,
-        json={"refresh_token": first["refresh_token"]},
-    )
-    unknown = client.post(
-        "/api/v1/auth/logout",
-        headers=first_headers,
-        json={"refresh_token": "x"},
-    )
-    assert ended.status_code == repeated.status_code == unknown.status_code == 200
-    assert ended.json() == repeated.json() == unknown.json() == {"message": "Session ended"}
-
+    assert client.get("/api/v1/auth/me", headers=first_headers).status_code == 401
     rejected = client.post(
         "/api/v1/auth/refresh",
         json={"refresh_token": first["refresh_token"]},
@@ -328,18 +312,12 @@ async def test_list_users_is_admin_only(client: TestClient) -> None:
         pytest.skip("database not reachable")
 
     suffix = uuid.uuid4().hex[:12]
-    viewer_headers = {
-        "Authorization": (
-            "Bearer "
-            + __import__("core.security", fromlist=["create_access_token"]).create_access_token(
-                {
-                    "sub": f"viewer-{suffix}",
-                    "email": f"viewer-{suffix}@example.com",
-                    "org_id": "demo-org-001",
-                    "role": "VIEWER",
-                }
-            )
-        )
-    }
+    viewer_token = ensure_access_token(
+        user_id=f"viewer-{suffix}",
+        org_id="demo-org-001",
+        role="VIEWER",
+        email=f"viewer-{suffix}@example.com",
+    )
+    viewer_headers = {"Authorization": f"Bearer {viewer_token}"}
     r = client.get("/api/v1/auth/users", headers=viewer_headers)
     assert r.status_code == 403

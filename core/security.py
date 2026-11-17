@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.burned_dev_secrets import BURNED_DEV_SECRETS, DEV_JWT_PLACEHOLDER
 from core.canonical_roles import normalize_canonical_role
 from core.environment import is_production_environment, non_production_flag_enabled
-from core.tenant import set_tenant_context
+from core.tenant import SYNTHETIC_DEMO_ORG_ID, set_tenant_context
 from db.deps import get_db
 
 logger = structlog.get_logger()
@@ -56,7 +56,9 @@ if not _configured_secret and not _dev_secret_opt_in():
 
 SECRET_KEY = _configured_secret or _DEV_SECRET_DEFAULT
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60"))
+# Stolen access tokens should die quickly. Refresh is the renewal path, so the
+# default stays at or under 15 minutes unless an operator sets a shorter TTL.
+ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "15"))
 REFRESH_TOKEN_EXPIRE_DAYS = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "7"))
 
 if SECRET_KEY == _DEV_SECRET_DEFAULT:
@@ -117,87 +119,132 @@ def create_access_token(data: dict[str, Any], expires_minutes: int | None = None
     return str(jwt.encode({**data, "exp": expire}, SECRET_KEY, algorithm=ALGORITHM))
 
 
-def _claims_user(payload: dict[str, Any]) -> dict[str, Any]:
-    email = payload.get("email") or ""
-    name = payload.get("name") or payload.get("full_name") or email or ""
-    entity = payload.get("entity") or payload.get("org_name") or ""
-    role_raw = payload.get("role", "viewer")
-    canonical = normalize_canonical_role(str(role_raw) if role_raw is not None else None)
+def _unauthorized(detail: str = "Invalid or expired token") -> HTTPException:
+    return HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=detail)
+
+
+def _reject_query_credentials(request: Request) -> None:
+    """Query-string tokens leak through access logs, browser history, and Referer."""
+    if "token" in request.query_params:
+        raise _unauthorized()
+
+
+def _synthetic_demo_principal(sub: str) -> dict[str, Any]:
+    """Opt-in in-memory account. Org is the sandbox, never a claim and never a real tenant."""
+    user = DEMO_USERS[sub]
+    demo_role = normalize_canonical_role(user["role"])
     return {
-        "sub": payload.get("sub"),
-        "user_id": str(payload.get("sub") or ""),
-        "email": email,
-        "role": canonical.value,
-        "canonical_role": canonical.value,
-        "org_id": str(payload.get("org_id") or ""),
-        "name": name,
-        "entity": entity,
-        "is_demo": bool(payload.get("is_demo", False)),
-        "onboarding_complete": bool(payload.get("onboarding_complete", False)),
-        "onboarding_step": int(payload.get("onboarding_step", 0)),
+        "sub": sub,
+        "user_id": sub,
+        "email": sub,
+        "role": demo_role.value,
+        "canonical_role": demo_role.value,
+        "org_id": SYNTHETIC_DEMO_ORG_ID,
+        "name": user["name"],
+        "entity": user["entity"],
+        "is_demo": True,
+        "onboarding_complete": True,
+        "onboarding_step": 5,
     }
 
 
 async def decode_access_token_async(session: AsyncSession, token: str) -> dict[str, Any]:
-    """Validate JWT and token_version for DB-backed sessions."""
+    """Validate a JWT.
+
+    For a row in ``users``, organisation, role, active flag and token version
+    come from the database. A demo-flagged organisation sets ``is_demo`` on the
+    token, but that claim must not skip the version or active-user check, and
+    it must not let the token name a different organisation. Tokens with no
+    ``tv`` claim are rejected. In-memory ``DEMO_USERS`` (explicit opt-in, no
+    users row) are pinned to the read-only sandbox org.
+    """
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
     except InvalidTokenError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired token",
-        ) from None
+        raise _unauthorized() from None
 
     sub = payload.get("sub")
-    org_id = payload.get("org_id")
-    tv = payload.get("tv")
-
     if isinstance(sub, str) and sub in DEMO_USERS:
-        u = DEMO_USERS[sub]
-        demo_role = normalize_canonical_role(u["role"])
-        return {
-            "sub": sub,
-            "user_id": sub,
-            "email": sub,
-            "role": demo_role.value,
-            "canonical_role": demo_role.value,
-            "org_id": "demo-org-001",
-            "name": u["name"],
-            "entity": u["entity"],
-            "is_demo": True,
-            "onboarding_complete": True,
-            "onboarding_step": 5,
-        }
+        claimed_org = payload.get("org_id")
+        if claimed_org is not None and str(claimed_org) != SYNTHETIC_DEMO_ORG_ID:
+            raise _unauthorized()
+        return _synthetic_demo_principal(sub)
 
-    if payload.get("is_demo") is True:
-        return _claims_user(payload)
+    if not isinstance(sub, str) or not sub:
+        raise _unauthorized()
 
-    if org_id and tv is not None and sub:
-        res = await session.execute(
-            text("SELECT token_version FROM users WHERE id = :id AND is_active = TRUE"),
-            {"id": str(sub)},
+    row = (
+        await session.execute(
+            text(
+                """
+                SELECT id::text AS id,
+                       email::text AS email,
+                       role::text AS role,
+                       org_id::text AS org_id,
+                       COALESCE(full_name, '') AS full_name,
+                       COALESCE(token_version, 1) AS token_version,
+                       COALESCE(is_active, TRUE) AS is_active
+                FROM users
+                WHERE id = :id
+                """
+            ),
+            {"id": sub},
         )
-        db_tv = res.scalar_one_or_none()
-        if db_tv is None:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid or expired token",
-            )
-        if int(db_tv) != int(tv):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Session invalidated — sign in again",
-            )
-        return _claims_user(payload)
+    ).mappings().one_or_none()
+    if row is None or not bool(row["is_active"]):
+        raise _unauthorized()
 
-    if org_id and tv is None:
-        # Legacy / synthetic JWTs (signed claims only; DB sessions always include ``tv``).
-        return _claims_user(payload)
+    tv = payload.get("tv")
+    if tv is None:
+        raise _unauthorized()
+    try:
+        presented = int(tv)
+    except (TypeError, ValueError):
+        raise _unauthorized() from None
+    if presented != int(row["token_version"]):
+        raise _unauthorized("Session invalidated — sign in again")
 
-    raise HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Invalid or expired token",
-    )
+    db_org = str(row["org_id"] or "")
+    claimed_org = payload.get("org_id")
+    if not db_org or claimed_org is None or str(claimed_org) != db_org:
+        raise _unauthorized()
+
+    db_role = normalize_canonical_role(str(row["role"]) if row["role"] is not None else None)
+    claimed_role = payload.get("role")
+    if claimed_role is not None and normalize_canonical_role(str(claimed_role)) != db_role:
+        raise _unauthorized()
+
+    await set_tenant_context(session, db_org)
+    org = (
+        await session.execute(
+            text(
+                """
+                SELECT COALESCE(is_demo, FALSE) AS is_demo,
+                       COALESCE(onboarding_complete, FALSE) AS onboarding_complete,
+                       COALESCE(onboarding_step, 0) AS onboarding_step,
+                       COALESCE(name, '') AS name
+                FROM organizations
+                WHERE id = :id
+                """
+            ),
+            {"id": db_org},
+        )
+    ).mappings().one_or_none()
+    org_flags = dict(org) if org is not None else {}
+    full_name = str(row["full_name"] or "").strip()
+    return {
+        "sub": str(row["id"]),
+        "user_id": str(row["id"]),
+        "email": str(row["email"] or ""),
+        "role": db_role.value,
+        "canonical_role": db_role.value,
+        "org_id": db_org,
+        "name": full_name or str(row["email"] or ""),
+        "entity": str(org_flags.get("name") or db_org),
+        "is_demo": bool(org_flags.get("is_demo", False)),
+        "onboarding_complete": bool(org_flags.get("onboarding_complete", False)),
+        "onboarding_step": int(org_flags.get("onboarding_step") or 0),
+    }
 
 
 async def get_current_user(
@@ -207,6 +254,7 @@ async def get_current_user(
     x_api_key: Optional[str] = Header(None, alias="X-API-Key"),
 ) -> dict[str, Any]:
     """Bearer JWT (with token_version) or ``X-API-Key`` for service-to-service calls."""
+    _reject_query_credentials(request)
     if x_api_key:
         from core.api_key_service import resolve_api_key_principal
 
@@ -227,22 +275,18 @@ async def get_current_user(
     return principal
 
 
-async def get_current_user_query_or_header(
-    request: Request,
-    session: AsyncSession = Depends(get_db),
-    token_query: str | None = None,
-) -> dict[str, Any]:
-    token: str | None = token_query
-    if not token:
-        auth = request.headers.get("Authorization")
-        if auth and auth.startswith("Bearer "):
-            token = auth[7:].strip()
-    if not token:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired token",
-        )
-    principal = await decode_access_token_async(session, token)
+def _bearer_header(request: Request) -> str:
+    _reject_query_credentials(request)
+    auth = request.headers.get("Authorization") or ""
+    if auth.startswith("Bearer "):
+        token = auth[7:].strip()
+        if token:
+            return token
+    raise _unauthorized()
+
+
+async def _principal_from_bearer(request: Request, session: AsyncSession) -> dict[str, Any]:
+    principal = await decode_access_token_async(session, _bearer_header(request))
     org_id = str(principal.get("org_id") or "").strip()
     if org_id:
         await set_tenant_context(session, org_id)
@@ -250,12 +294,20 @@ async def get_current_user_query_or_header(
     return principal
 
 
+async def get_current_user_query_or_header(
+    request: Request,
+    session: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Header-only auth. The historical ``token`` query argument is not accepted."""
+    return await _principal_from_bearer(request, session)
+
+
 async def get_current_user_stream(
     request: Request,
     session: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
-    token = request.query_params.get("token")
-    return await get_current_user_query_or_header(request, session, token)
+    """SSE auth via ``Authorization: Bearer``. ``?token=`` is rejected."""
+    return await _principal_from_bearer(request, session)
 
 
 async def get_current_user_optional(
@@ -263,11 +315,10 @@ async def get_current_user_optional(
     session: AsyncSession = Depends(get_db),
     token_header: Optional[str] = Header(None, alias="Authorization"),
 ) -> dict[str, Any]:
+    _reject_query_credentials(request)
     token: Optional[str] = None
     if token_header and token_header.startswith("Bearer "):
         token = token_header.split(" ", 1)[1].strip()
-    if not token:
-        token = request.query_params.get("token")
     if not token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

@@ -53,7 +53,8 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from api.main import app  # noqa: E402
 from core.circuit_breaker import _breakers  # noqa: E402
-from core.security import create_access_token  # noqa: E402
+from core.security import DEMO_USERS, create_access_token  # noqa: E402
+from core.tenant import SYNTHETIC_DEMO_ORG_ID  # noqa: E402
 
 _DEMO_USER = "ciso@astralabs.com"
 _DEMO_PASSWORD = "cortex-ciso-2026"
@@ -108,11 +109,14 @@ def make_auth_headers(
     org_id: str = "demo-org-001",
     email: str = "rbac-test@cortex.local",
 ) -> dict[str, str]:
+    # In-memory demo accounts are pinned to the sandbox org. A token that names
+    # another org is rejected, so the fixture must not claim demo-org-001.
+    effective_org = SYNTHETIC_DEMO_ORG_ID if email in DEMO_USERS else org_id
     token = create_access_token(
         {
             "sub": email,
             "email": email,
-            "org_id": org_id,
+            "org_id": effective_org,
             "role": role,
             "is_demo": True,
             "onboarding_complete": True,

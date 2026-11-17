@@ -9,6 +9,10 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 DEMO_ORG_ID = "demo-org-001"
+# In-memory DEMO_USERS are not rows in `users`. Registration only mints
+# `org-` + 12 hex, and the seeded tenant is demo-org-001, so this id cannot
+# collide with a real organisation. Writes are refused below.
+SYNTHETIC_DEMO_ORG_ID = "cortex-sandbox-demo"
 
 
 def resolve_scoped_org_id(current_user: dict[str, Any], requested_org_id: str) -> str:
@@ -37,8 +41,15 @@ def resolve_writable_org_id(
     requested_org_id: str,
 ) -> str:
     """Resolve a tenant mutation and reject cross-tenant writes to shared demo data."""
-    effective = resolve_scoped_org_id(current_user, requested_org_id)
     caller_org = str(current_user.get("org_id") or "").strip()
+    # Opt-in in-memory demo accounts have no users row. They must not gain a
+    # writable tenant, including one an operator later inserts under this id.
+    if caller_org == SYNTHETIC_DEMO_ORG_ID:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Synthetic demo organisation is read-only",
+        )
+    effective = resolve_scoped_org_id(current_user, requested_org_id)
     if effective == DEMO_ORG_ID and caller_org != DEMO_ORG_ID:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

@@ -27,11 +27,10 @@ from core.password_reset import consume_reset_token, issue_reset_token
 from core.refresh_tokens import (
     issue_refresh_token,
     load_refresh_token_user_id,
-    revoke_all_refresh_for_user,
-    revoke_refresh_token_for_user,
     take_refresh_token,
 )
 from core.security import (
+    ACCESS_TOKEN_EXPIRE_MINUTES,
     DEMO_USERS,
     REFRESH_TOKEN_EXPIRE_DAYS,
     create_access_token,
@@ -39,6 +38,8 @@ from core.security import (
     hash_password,
     verify_password,
 )
+from core.sessions import revoke_all_sessions
+from core.tenant import SYNTHETIC_DEMO_ORG_ID
 from core.rbac import Permission, require_permission
 from db.session import (
     async_session_factory,
@@ -49,6 +50,10 @@ from db.session import (
 logger = structlog.get_logger()
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+def _access_ttl_seconds() -> int:
+    return 60 * ACCESS_TOKEN_EXPIRE_MINUTES
 
 _LEGACY_DEMO_USER = os.getenv("CORTEX_LEGACY_DEMO_USER", "admin").strip()
 _LEGACY_DEMO_PASSWORD = (
@@ -536,7 +541,7 @@ async def register(
         "access_token": access,
         "refresh_token": refresh,
         "token_type": "bearer",
-        "expires_in": 60 * int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60")),
+        "expires_in": _access_ttl_seconds(),
         "org_id": org_id,
         "onboarding_step": 1,
         "message": "Account created. Complete setup.",
@@ -559,12 +564,15 @@ async def login(
     # otherwise /auth/me reports ADMIN and the role tests lie.
     demo = DEMO_USERS.get(username)
     if demo and verify_password(password, demo["hashed_password"]):
-        token = create_access_token({"sub": username}, expires_minutes=15)
+        token = create_access_token(
+            {"sub": username, "org_id": SYNTHETIC_DEMO_ORG_ID},
+            expires_minutes=15,
+        )
         return {
             "access_token": token,
             "token_type": "bearer",
             "expires_in": 15 * 60,
-            "org_id": "demo-org-001",
+            "org_id": SYNTHETIC_DEMO_ORG_ID,
             "role": demo["role"],
             "is_demo": True,
             "onboarding_complete": True,
@@ -574,7 +582,7 @@ async def login(
                 "email": demo["email"],
                 "role": demo["role"],
                 "entity": demo["entity"],
-                "org_id": "demo-org-001",
+                "org_id": SYNTHETIC_DEMO_ORG_ID,
                 "is_demo": True,
                 "onboarding_complete": True,
                 "onboarding_step": 5,
@@ -628,7 +636,7 @@ async def login(
                 "access_token": access,
                 "refresh_token": refresh,
                 "token_type": "bearer",
-                "expires_in": 60 * int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60")),
+                "expires_in": _access_ttl_seconds(),
                 "org_id": db_user["org_id"],
                 "role": db_user["role"],
                 "is_demo": db_user["is_demo"],
@@ -658,36 +666,38 @@ async def login(
         and _uname_ok
         and secrets.compare_digest(password, _LEGACY_DEMO_PASSWORD)
     ):
-        token = create_access_token(
-            {
-                "sub": "demo-user-001",
-                "email": "admin@astralabs.com",
-                "org_id": "demo-org-001",
-                "role": "CISO",
-                "is_demo": True,
-                "onboarding_complete": True,
-                "onboarding_step": 5,
-            },
-            expires_minutes=15,
+        # demo-user-001 is a users row. A claim-only token would skip token_version
+        # and could name any org. Issue the same database-backed session as login.
+        legacy_user = db_user if db_user is not None else await _try_load_db_user(
+            session, "admin@astralabs.com"
+        )
+        if legacy_user is None:
+            raise HTTPException(status_code=401, detail="Invalid email or password")
+        access = _token_for_db_user(legacy_user)
+        refresh = await issue_refresh_token(
+            session,
+            user_id=str(legacy_user["id"]),
+            refresh_ttl_days=REFRESH_TOKEN_EXPIRE_DAYS,
         )
         return {
-            "access_token": token,
+            "access_token": access,
+            "refresh_token": refresh,
             "token_type": "bearer",
-            "expires_in": 15 * 60,
-            "org_id": "demo-org-001",
-            "role": "CISO",
-            "is_demo": True,
-            "onboarding_complete": True,
-            "onboarding_step": 5,
+            "expires_in": _access_ttl_seconds(),
+            "org_id": legacy_user["org_id"],
+            "role": legacy_user["role"],
+            "is_demo": legacy_user["is_demo"],
+            "onboarding_complete": legacy_user["onboarding_complete"],
+            "onboarding_step": legacy_user["onboarding_step"],
             "user": {
-                "name": "Group CISO",
-                "email": "admin@astralabs.com",
-                "role": "CISO",
-                "entity": "AstraLabs Group",
-                "org_id": "demo-org-001",
-                "is_demo": True,
-                "onboarding_complete": True,
-                "onboarding_step": 5,
+                "name": str(legacy_user["email"]).split("@")[0],
+                "email": legacy_user["email"],
+                "role": legacy_user["role"],
+                "entity": legacy_user["org_id"],
+                "org_id": legacy_user["org_id"],
+                "is_demo": legacy_user["is_demo"],
+                "onboarding_complete": legacy_user["onboarding_complete"],
+                "onboarding_step": legacy_user["onboarding_step"],
             },
         }
 
@@ -771,7 +781,7 @@ async def refresh_session(
         "access_token": access,
         "refresh_token": new_refresh,
         "token_type": "bearer",
-        "expires_in": 60 * int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60")),
+        "expires_in": _access_ttl_seconds(),
     }
 
 
@@ -782,16 +792,20 @@ async def logout_session(
     session: AsyncSession = Depends(get_db),
 ) -> dict[str, str]:
     """
-    End one browser session without revealing whether its refresh token exists.
+    End every session for this user.
 
-    Demo JWTs and service API keys have no browser refresh session, so they are
-    audited no-ops with the same generic response.
+    Bumps token_version and revokes every refresh token, so another device
+    cannot keep the old access token or mint a new one. The body is accepted
+    for existing clients; it does not select a single device. In-memory demo
+    principals and API keys have no users-row session and stay audited no-ops.
     """
     uid = str(current_user.get("user_id") or current_user.get("sub") or "")
     org_id = str(current_user.get("org_id") or "") or None
     actor = str(current_user.get("email") or uid or "authenticated")
     auth_kind = str(current_user.get("auth_kind") or "bearer")
-    can_own_refresh = bool(uid) and auth_kind != "api_key" and not bool(current_user.get("is_demo"))
+    # Touch the body so the field stays required, without scoping revocation to it.
+    _ = body.refresh_token
+    ends_db_sessions = bool(uid) and auth_kind != "api_key" and uid not in DEMO_USERS
 
     start_hash = await append_audit_log(
         session,
@@ -800,14 +814,10 @@ async def logout_session(
         entity_id=uid or None,
         org_id=org_id,
         actor=actor,
-        payload={"auth_kind": auth_kind},
+        payload={"auth_kind": auth_kind, "all_sessions": ends_db_sessions},
     )
-    if can_own_refresh:
-        await revoke_refresh_token_for_user(
-            session,
-            raw=body.refresh_token,
-            user_id=uid,
-        )
+    if ends_db_sessions:
+        await revoke_all_sessions(session, uid)
     await append_audit_log(
         session,
         event_type="auth.logout.complete",
@@ -852,15 +862,10 @@ async def reset_password(body: ResetPasswordBody, session: AsyncSession = Depend
 
     new_hash = hash_password(body.new_password)
     await session.execute(
-        text(
-            """
-            UPDATE users SET password_hash = :ph, token_version = token_version + 1, updated_at = NOW()
-            WHERE id = :id
-            """
-        ),
+        text("UPDATE users SET password_hash = :ph, updated_at = NOW() WHERE id = :id"),
         {"ph": new_hash, "id": uid},
     )
-    await revoke_all_refresh_for_user(session, uid)
+    await revoke_all_sessions(session, uid)
     await append_audit_log(
         session,
         event_type="password_reset_completed",
@@ -879,7 +884,7 @@ async def change_password(
     current_user: dict[str, Any] = Depends(get_current_user),
     session: AsyncSession = Depends(get_db),
 ) -> dict[str, str]:
-    """Change password (invalidates other sessions via token_version bump + refresh revoke)."""
+    """Change password and end every session for this user (``revoke_all_sessions``)."""
     if current_user.get("auth_kind") == "api_key":
         raise HTTPException(status_code=403, detail="Not available for API key principal")
     uid = str(current_user.get("user_id") or current_user.get("sub") or "")
@@ -900,15 +905,10 @@ async def change_password(
         raise HTTPException(status_code=400, detail="Current password is incorrect")
 
     await session.execute(
-        text(
-            """
-            UPDATE users SET password_hash = :ph, token_version = token_version + 1, updated_at = NOW()
-            WHERE id = :id
-            """
-        ),
+        text("UPDATE users SET password_hash = :ph, updated_at = NOW() WHERE id = :id"),
         {"ph": hash_password(body.new_password), "id": uid},
     )
-    await revoke_all_refresh_for_user(session, uid)
+    await revoke_all_sessions(session, uid)
     await append_audit_log(
         session,
         event_type="password_changed",
@@ -1362,7 +1362,7 @@ async def accept_org_invite(
         "access_token": access,
         "refresh_token": refresh,
         "token_type": "bearer",
-        "expires_in": 60 * int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60")),
+        "expires_in": _access_ttl_seconds(),
         "org_id": org_id,
         "role": str(row["role"]),
         "message": "Joined organisation.",

@@ -9,22 +9,18 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from core.audit_fabric import append_audit_log, audit_fabric
-from core.security import create_access_token
 from core.tenant import set_tenant_context
+from tests.db_tokens import ensure_access_token
 from db.session import async_session_factory, database_ready, engine
 
 
 def _jwt_for_org(org_id: str, email: str | None = None) -> str:
-    mail = email or f"zt-{org_id}@example.com"
-    return create_access_token(
-        {
-            "sub": str(uuid.uuid4()),
-            "email": mail,
-            "org_id": org_id,
-            "role": "ADMIN",
-            "onboarding_complete": True,
-            "onboarding_step": 5,
-        }
+    user_id = str(uuid.uuid4())
+    return ensure_access_token(
+        user_id=user_id,
+        org_id=org_id,
+        role="ADMIN",
+        email=email or f"{user_id}@zt.example",
     )
 
 

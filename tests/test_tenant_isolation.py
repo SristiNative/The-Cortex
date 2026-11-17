@@ -8,21 +8,18 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from core.security import create_access_token
 from core.tenant import DEMO_ORG_ID, resolve_writable_org_id
+from tests.db_tokens import ensure_access_token
 
 
 def test_cross_tenant_posture_request_returns_403(client: TestClient) -> None:
-    """Synthetic JWT for org-a must not access /organisations/org-b/posture (no DB required)."""
-    token = create_access_token(
-        {
-            "sub": str(uuid.uuid4()),
-            "email": "tenant-a@example.com",
-            "org_id": "org-tenant-a-pytest",
-            "role": "ADMIN",
-            "onboarding_complete": True,
-            "onboarding_step": 5,
-        }
+    """A real session for org-a must not access /organisations/org-b/posture."""
+    user_id = str(uuid.uuid4())
+    token = ensure_access_token(
+        user_id=user_id,
+        org_id="org-tenant-a-pytest",
+        role="ADMIN",
+        email=f"{user_id}@tenant-a.example",
     )
     r = client.get(
         "/api/v1/organisations/org-tenant-b-other/posture",
@@ -32,15 +29,12 @@ def test_cross_tenant_posture_request_returns_403(client: TestClient) -> None:
 
 
 def test_cross_tenant_org_profile_returns_403(client: TestClient) -> None:
-    token = create_access_token(
-        {
-            "sub": str(uuid.uuid4()),
-            "email": "tenant-a@example.com",
-            "org_id": "org-tenant-a-pytest",
-            "role": "ADMIN",
-            "onboarding_complete": True,
-            "onboarding_step": 5,
-        }
+    user_id = str(uuid.uuid4())
+    token = ensure_access_token(
+        user_id=user_id,
+        org_id="org-tenant-a-pytest",
+        role="ADMIN",
+        email=f"{user_id}@tenant-a.example",
     )
     r = client.get(
         "/api/v1/organisations/org-tenant-b-other",

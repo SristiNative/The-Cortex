@@ -86,7 +86,7 @@ def require_permission(permission: Permission):
 
 
 def require_permission_stream(permission: Permission):
-    """SSE/stream routes that authenticate via query ``token`` or Authorization header."""
+    """SSE routes. Credentials are the Authorization header; ``?token=`` is rejected."""
     from core.security import get_current_user_stream
 
     async def _dep(current_user: dict[str, Any] = Depends(get_current_user_stream)) -> dict[str, Any]:

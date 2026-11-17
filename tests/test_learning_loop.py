@@ -9,8 +9,8 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from core.security import create_access_token
 from core.tenant import set_tenant_context
+from tests.db_tokens import ensure_access_token
 from db.session import async_session_factory, database_ready, ensure_learning_loop_schema
 
 
@@ -21,15 +21,12 @@ def _jwt(
     sub: str | None = None,
     role: str = "ADMIN",
 ) -> str:
-    return create_access_token(
-        {
-            "sub": sub or str(uuid.uuid4()),
-            "email": email or f"learn-{org_id}@example.com",
-            "org_id": org_id,
-            "role": role,
-            "onboarding_complete": True,
-            "onboarding_step": 5,
-        }
+    # Access tokens must match a users row (tv + org + role). Claim-only JWTs are rejected.
+    return ensure_access_token(
+        user_id=sub or str(uuid.uuid4()),
+        org_id=org_id,
+        role=role,
+        email=email,
     )
 
 

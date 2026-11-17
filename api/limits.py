@@ -34,13 +34,12 @@ def authenticated_rate_limit_key(request: Request) -> str:
     if not isinstance(principal, dict):
         # SlowAPI's middleware checks limits before FastAPI resolves auth
         # dependencies. Verify the signed token here so untrusted claims never
-        # become attacker-selected buckets. SSE may carry the token in query.
+        # become attacker-selected buckets. Query-string tokens are not
+        # credentials (they leak via logs and Referer) and are ignored.
         token = ""
         authorization = request.headers.get("Authorization", "")
         if authorization.startswith("Bearer "):
             token = authorization[7:].strip()
-        if not token:
-            token = request.query_params.get("token", "").strip()
         if token:
             from core.security import ALGORITHM, SECRET_KEY
 
