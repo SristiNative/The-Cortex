@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import secrets
 import uuid
@@ -243,10 +244,31 @@ def _lockout_seconds(failed_attempts: int) -> int:
 
 
 def _request_ip(request: Request) -> str:
-    client = request.client
-    if client is None or not client.host:
+    client = getattr(request, "client", None)
+    host = getattr(client, "host", None) if client is not None else None
+    if not host:
         return "unknown"
-    return client.host
+    return str(host)
+
+
+def _log_unknown_login(*, username: str, client_ip: str) -> None:
+    """Record a failed login that has no organisation.
+
+    After S-07, append_audit_log raises ValueError when there is no org id.
+    An unknown email must not be written to the tenant audit log, and it must
+    not be parked on a sentinel org (that would break RLS and the per-tenant
+    v2 chain). The structlog line carries a hash of the normalised email, the
+    source IP, and a timestamp. The raw email, the password, and any token
+    stay out of it.
+    """
+    normalised = _db_email_for_login(username).strip().lower()
+    logger.warning(
+        "auth.login.unknown",
+        event_type="auth.login.unknown",
+        email_sha256=hashlib.sha256(normalised.encode("utf-8")).hexdigest(),
+        client_ip=client_ip,
+        logged_at=datetime.now(timezone.utc).isoformat(),
+    )
 
 
 def _retry_after_seconds(locked_until: Any) -> int:
@@ -312,7 +334,7 @@ async def _commit_failed_login(user: dict[str, Any], *, client_ip: str) -> None:
                 ),
                 {"attempts": attempts, "id": user_id},
             )
-        failure_hash = await append_audit_log(
+        failure_hash = await _append_login_audit(
             security_session,
             event_type="auth.login.failure",
             entity_type="user",
@@ -326,7 +348,7 @@ async def _commit_failed_login(user: dict[str, Any], *, client_ip: str) -> None:
             },
         )
         if apply_lock:
-            await append_audit_log(
+            await _append_login_audit(
                 security_session,
                 event_type="auth.lockout",
                 entity_type="user",
@@ -357,7 +379,7 @@ async def _commit_locked_refusal(user: dict[str, Any], *, client_ip: str) -> Non
     are: the right password must not clear the lock early or extend it.
     """
     async with async_session_factory() as security_session:
-        await append_audit_log(
+        await _append_login_audit(
             security_session,
             event_type="auth.login.failure",
             entity_type="user",
@@ -367,6 +389,22 @@ async def _commit_locked_refusal(user: dict[str, Any], *, client_ip: str) -> Non
             payload={"reason": "locked", "client_ip": client_ip},
         )
         await security_session.commit()
+
+
+async def _append_login_audit(session: AsyncSession, **kwargs: Any) -> str:
+    """Bind the user's organisation, then append one login audit row.
+
+    Login has no authenticated request, so nothing else has set
+    ``app.current_org``. ``append_audit_log`` will only check that binding
+    (S-07) and will not set it. An unknown email has no organisation: do not
+    call this helper for that case. There is nothing to bind, and an unbound
+    or org-less write is refused.
+    """
+    from core.tenant import set_tenant_context
+
+    org_id = str(kwargs.get("org_id") or "")
+    await set_tenant_context(session, org_id)
+    return await append_audit_log(session, **kwargs)
 
 
 def _login_unavailable(exc: Exception) -> HTTPException:
@@ -545,6 +583,7 @@ async def login(
 
     db_user = await _try_load_db_user(session, _db_email_for_login(username))
     record_failure = False
+    unknown_login = False
     if db_user:
         # A wrong password stays 401 even after the account is locked, so the
         # counter can record every failure. The distinct lockout response is
@@ -570,7 +609,7 @@ async def login(
                 ),
                 {"id": db_user["id"]},
             )
-            await append_audit_log(
+            await _append_login_audit(
                 session,
                 event_type="auth.login.success",
                 entity_type="user",
@@ -608,7 +647,10 @@ async def login(
             }
         record_failure = True
     else:
+        # Unknown email: pay the bcrypt cost, then fall through. The security
+        # log is emitted only if this attempt is actually rejected.
         verify_password(password, _DUMMY_PASSWORD_HASH)
+        unknown_login = True
 
     _uname_ok = username == _LEGACY_DEMO_USER or username.lower() == "admin@astralabs.com"
     if (
@@ -654,6 +696,8 @@ async def login(
             await _commit_failed_login(db_user, client_ip=_request_ip(request))
         except Exception as exc:
             raise _login_unavailable(exc) from exc
+    elif unknown_login:
+        _log_unknown_login(username=username, client_ip=_request_ip(request))
 
     raise HTTPException(status_code=401, detail="Invalid email or password")
 

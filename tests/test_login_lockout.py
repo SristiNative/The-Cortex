@@ -202,6 +202,37 @@ async def test_qa_repro_lockout_survives_401_and_refuses_correct_password(
 
 
 @pytest.mark.asyncio
+async def test_known_login_failure_binds_user_org(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An existing account's failure is audited in that account's organisation."""
+    await _db_up()
+    import core.tenant as tenant_mod
+
+    email = f"lock-bind-{uuid.uuid4().hex[:12]}@example.invalid"
+    registered = _register(client, email, LOCK_PASSWORD, "Lockout Bind")
+    org_id = str(registered["org_id"])
+    bound: list[str] = []
+    real_bind = tenant_mod.set_tenant_context
+
+    async def spy(session: object, bound_org: str) -> None:
+        bound.append(bound_org)
+        await real_bind(session, bound_org)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(tenant_mod, "set_tenant_context", spy)
+    failed = _login(client, email, WRONG_PASSWORD)
+    assert failed.status_code == 401, failed.status_code
+    assert org_id in bound
+    failures = [
+        event for event in await _auth_events(org_id) if event["action"] == "auth.login.failure"
+    ]
+    assert len(failures) == 1
+    assert failures[0]["org_id"] == org_id
+    await _purge_email(email)
+
+
+@pytest.mark.asyncio
 async def test_login_succeeds_after_lock_expires_and_audits_success(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,

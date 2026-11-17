@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -40,6 +41,9 @@ async def test_unknown_user_login_performs_dummy_password_check(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     checked_hashes: list[str] = []
+    raw_email = "Unknown.User@Example.COM"
+    raw_password = "not-the-password"
+    normalised = raw_email.strip().lower()
 
     async def no_user(_session: object, _email: str) -> None:
         return None
@@ -48,17 +52,43 @@ async def test_unknown_user_login_performs_dummy_password_check(
         checked_hashes.append(password_hash)
         return False
 
+    audited: list[str] = []
+    log_lines: list[str] = []
+
+    async def refuse_audit(*_args: object, **_kwargs: object) -> str:
+        audited.append("audit")
+        raise AssertionError("unknown email has no organisation to bind")
+
+    def capture_warning(event: str, **kwargs: object) -> None:
+        rendered = " ".join(
+            [str(event), *[f"{key}={value}" for key, value in sorted(kwargs.items())]]
+        )
+        log_lines.append(rendered)
+
     monkeypatch.setattr(auth_api, "_try_load_db_user", no_user)
     monkeypatch.setattr(auth_api, "verify_password", record_check)
+    monkeypatch.setattr(auth_api, "append_audit_log", refuse_audit)
+    monkeypatch.setattr(auth_api, "_append_login_audit", refuse_audit)
+    monkeypatch.setattr(auth_api.logger, "warning", capture_warning)
 
     with pytest.raises(HTTPException) as exc:
         await auth_api.login(
             request=object(),  # type: ignore[arg-type]
-            form_data=SimpleNamespace(username="unknown@example.com", password="not-secret"),
+            form_data=SimpleNamespace(username=raw_email, password=raw_password),
             session=AsyncMock(),
         )
     assert exc.value.status_code == 401
     assert checked_hashes == [auth_api._DUMMY_PASSWORD_HASH]
+    assert audited == []
+    assert log_lines, "unknown login must emit a security log line"
+    security_line = "\n".join(log_lines)
+    assert "auth.login.unknown" in security_line
+    assert hashlib.sha256(normalised.encode("utf-8")).hexdigest() in security_line
+    assert "client_ip=" in security_line
+    assert "logged_at=" in security_line
+    assert raw_email not in security_line
+    assert normalised not in security_line
+    assert raw_password not in security_line
 
 
 @pytest.mark.asyncio

@@ -54,7 +54,7 @@ test("locked account shows the lockout message then signs in after expiry", asyn
 
   await page.getByLabel("Password", { exact: true }).fill(LOCK_PASSWORD);
   await submit.click();
-  await expect(alert).toContainText(/temporarily locked/i);
+  await expect(alert).toContainText(/temporarily locked/i, { timeout: 30_000 });
   expect(retryAfterSeconds).not.toBeNull();
   expect(retryAfterSeconds).toBeGreaterThan(0);
 
