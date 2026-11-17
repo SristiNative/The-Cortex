@@ -39,7 +39,11 @@ from core.security import (
     verify_password,
 )
 from core.rbac import Permission, require_permission
-from db.session import ensure_org_invitations_schema, ensure_org_onboarding_schema
+from db.session import (
+    async_session_factory,
+    ensure_org_invitations_schema,
+    ensure_org_onboarding_schema,
+)
 
 logger = structlog.get_logger()
 
@@ -55,7 +59,13 @@ _LEGACY_DEMO_PASSWORD = (
 _DUMMY_PASSWORD_HASH = "$2b$12$Dd2gDvE6wOyJHfCXF75f4eY2eUGVtXX7LPS1VkENlmBRcftj2F/XO"
 
 LOGIN_MAX_ATTEMPTS = int(os.getenv("CORTEX_LOGIN_MAX_ATTEMPTS", "5"))
-LOGIN_LOCKOUT_MINUTES = int(os.getenv("CORTEX_LOGIN_LOCKOUT_MINUTES", "15"))
+# Cap for the time-boxed lock. The first lock is LOGIN_LOCKOUT_BASE_SECONDS
+# and later failures double it, so a guessed email is not pinned for the cap
+# on the first threshold (lockout-as-DoS). CORTEX_LOGIN_LOCKOUT_MINUTES keeps
+# its name: it is the longest window, not the length of every window.
+LOGIN_LOCKOUT_MAX_MINUTES = int(os.getenv("CORTEX_LOGIN_LOCKOUT_MINUTES", "15"))
+LOGIN_LOCKOUT_BASE_SECONDS = int(os.getenv("CORTEX_LOGIN_LOCKOUT_BASE_SECONDS", "60"))
+_LOCKOUT_DETAIL = "Account temporarily locked — try again later"
 
 
 class RegisterBody(BaseModel):
@@ -214,6 +224,154 @@ def _locked_now(locked_until: Any) -> bool:
             lu = lu.replace(tzinfo=timezone.utc)
         return lu > datetime.now(timezone.utc)
     return False
+
+
+def _lockout_seconds(failed_attempts: int) -> int:
+    """Seconds to apply when this failure count starts a new lock window.
+
+    Zero until LOGIN_MAX_ATTEMPTS. The first lock is LOGIN_LOCKOUT_BASE_SECONDS;
+    each further failure doubles it, capped at LOGIN_LOCKOUT_MAX_MINUTES. Callers
+    must leave locked_until alone while a window is already active, or a flood
+    of wrong passwords would pin the account at the cap.
+    """
+    if failed_attempts < LOGIN_MAX_ATTEMPTS:
+        return 0
+    level = min(failed_attempts - LOGIN_MAX_ATTEMPTS, 16)
+    base = max(1, int(LOGIN_LOCKOUT_BASE_SECONDS))
+    cap = max(base, int(LOGIN_LOCKOUT_MAX_MINUTES) * 60)
+    return min(cap, base * (2**level))
+
+
+def _request_ip(request: Request) -> str:
+    client = request.client
+    if client is None or not client.host:
+        return "unknown"
+    return client.host
+
+
+def _retry_after_seconds(locked_until: Any) -> int:
+    if not isinstance(locked_until, datetime):
+        return max(1, int(LOGIN_LOCKOUT_BASE_SECONDS))
+    lu = locked_until if locked_until.tzinfo is not None else locked_until.replace(tzinfo=timezone.utc)
+    remaining = int((lu - datetime.now(timezone.utc)).total_seconds())
+    return max(1, remaining)
+
+
+async def _commit_failed_login(user: dict[str, Any], *, client_ip: str) -> None:
+    """Persist a wrong-password counter, lock, and audit outside the request transaction.
+
+    Login answers 401 by raising, and get_db then rolls that request session
+    back. A savepoint would disappear with the same rollback, so the counter,
+    the lock, and the auth audit rows are committed on their own connection
+    before the 401 is raised. An active lock is not extended: extra wrong
+    passwords still count, but they cannot push the window out.
+    """
+    user_id = str(user["id"])
+    org_id = str(user.get("org_id") or "")
+    email = str(user.get("email") or "")
+    async with async_session_factory() as security_session:
+        prev = (
+            await security_session.execute(
+                text(
+                    """
+                    SELECT failed_login_attempts,
+                           locked_until,
+                           (locked_until IS NOT NULL AND locked_until > NOW()) AS active
+                    FROM users
+                    WHERE id = :id
+                    FOR UPDATE
+                    """
+                ),
+                {"id": user_id},
+            )
+        ).mappings().one()
+        attempts = int(prev["failed_login_attempts"]) + 1
+        active = bool(prev["active"])
+        lock_seconds = _lockout_seconds(attempts)
+        apply_lock = lock_seconds > 0 and not active
+        if apply_lock:
+            await security_session.execute(
+                text(
+                    """
+                    UPDATE users
+                    SET failed_login_attempts = :attempts,
+                        locked_until = NOW() + (:secs * INTERVAL '1 second')
+                    WHERE id = :id
+                    """
+                ),
+                {"attempts": attempts, "secs": lock_seconds, "id": user_id},
+            )
+        else:
+            await security_session.execute(
+                text(
+                    """
+                    UPDATE users
+                    SET failed_login_attempts = :attempts
+                    WHERE id = :id
+                    """
+                ),
+                {"attempts": attempts, "id": user_id},
+            )
+        failure_hash = await append_audit_log(
+            security_session,
+            event_type="auth.login.failure",
+            entity_type="user",
+            entity_id=user_id,
+            org_id=org_id,
+            actor=email,
+            payload={
+                "attempts": attempts,
+                "locked": apply_lock or active,
+                "client_ip": client_ip,
+            },
+        )
+        if apply_lock:
+            await append_audit_log(
+                security_session,
+                event_type="auth.lockout",
+                entity_type="user",
+                entity_id=user_id,
+                org_id=org_id,
+                actor=email,
+                payload={
+                    "attempts": attempts,
+                    "lock_seconds": lock_seconds,
+                    "client_ip": client_ip,
+                },
+                prev_hash_override=failure_hash,
+            )
+            logger.warning(
+                "account_locked",
+                email=email,
+                attempts=attempts,
+                lock_seconds=lock_seconds,
+            )
+        await security_session.commit()
+
+
+async def _commit_locked_refusal(user: dict[str, Any], *, client_ip: str) -> None:
+    """Audit a correct password refused while the account is locked.
+
+    The 403 is raised from the request session, which get_db rolls back. The
+    refusal is committed first. The counter and locked_until are left as they
+    are: the right password must not clear the lock early or extend it.
+    """
+    async with async_session_factory() as security_session:
+        await append_audit_log(
+            security_session,
+            event_type="auth.login.failure",
+            entity_type="user",
+            entity_id=str(user["id"]),
+            org_id=str(user.get("org_id") or ""),
+            actor=str(user.get("email") or ""),
+            payload={"reason": "locked", "client_ip": client_ip},
+        )
+        await security_session.commit()
+
+
+def _login_unavailable(exc: Exception) -> HTTPException:
+    logger.warning("login_lockout_persist_failed", error=str(exc))
+    return HTTPException(status_code=503, detail="Login temporarily unavailable")
 
 
 @router.get("/csrf-token")
@@ -386,13 +544,23 @@ async def login(
         }
 
     db_user = await _try_load_db_user(session, _db_email_for_login(username))
+    record_failure = False
     if db_user:
-        if _locked_now(db_user.get("locked_until")):
-            raise HTTPException(
-                status_code=403,
-                detail="Account temporarily locked — try again later",
-            )
+        # A wrong password stays 401 even after the account is locked, so the
+        # counter can record every failure. The distinct lockout response is
+        # reserved for a correct password, which is the request that would
+        # otherwise have issued tokens.
         if verify_password(password, db_user["password_hash"]):
+            if _locked_now(db_user.get("locked_until")):
+                try:
+                    await _commit_locked_refusal(db_user, client_ip=_request_ip(request))
+                except Exception as exc:
+                    raise _login_unavailable(exc) from exc
+                raise HTTPException(
+                    status_code=403,
+                    detail=_LOCKOUT_DETAIL,
+                    headers={"Retry-After": str(_retry_after_seconds(db_user.get("locked_until")))},
+                )
             await session.execute(
                 text(
                     """
@@ -401,6 +569,15 @@ async def login(
                     """
                 ),
                 {"id": db_user["id"]},
+            )
+            await append_audit_log(
+                session,
+                event_type="auth.login.success",
+                entity_type="user",
+                entity_id=str(db_user["id"]),
+                org_id=str(db_user.get("org_id") or "") or None,
+                actor=str(db_user.get("email") or ""),
+                payload={"client_ip": _request_ip(request)},
             )
             access = _token_for_db_user(db_user)
             refresh = await issue_refresh_token(
@@ -429,29 +606,7 @@ async def login(
                     "onboarding_step": db_user["onboarding_step"],
                 },
             }
-
-        r = await session.execute(
-            text(
-                """
-                UPDATE users SET failed_login_attempts = failed_login_attempts + 1
-                WHERE id = :id
-                RETURNING failed_login_attempts
-                """
-            ),
-            {"id": db_user["id"]},
-        )
-        n = r.scalar_one()
-        if n >= LOGIN_MAX_ATTEMPTS:
-            await session.execute(
-                text(
-                    """
-                    UPDATE users SET locked_until = NOW() + (:mins * INTERVAL '1 minute')
-                    WHERE id = :id
-                    """
-                ),
-                {"mins": LOGIN_LOCKOUT_MINUTES, "id": db_user["id"]},
-            )
-            logger.warning("account_locked", email=db_user["email"], attempts=n)
+        record_failure = True
     else:
         verify_password(password, _DUMMY_PASSWORD_HASH)
 
@@ -493,6 +648,12 @@ async def login(
                 "onboarding_step": 5,
             },
         }
+
+    if record_failure and db_user is not None:
+        try:
+            await _commit_failed_login(db_user, client_ip=_request_ip(request))
+        except Exception as exc:
+            raise _login_unavailable(exc) from exc
 
     raise HTTPException(status_code=401, detail="Invalid email or password")
 
@@ -884,6 +1045,53 @@ async def list_org_users(
             for row in rows
         ],
     }
+
+
+@router.post("/users/{user_id}/unlock")
+async def unlock_org_user(
+    user_id: str,
+    current_user: dict[str, Any] = Depends(require_permission(Permission.access_settings)),
+    session: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Clear a login lock for a member of the caller's organisation.
+
+    The lock expires on its own so a guessed email is not a permanent denial
+    of service. An admin of the same org can clear it sooner. A user in
+    another org gets the same 404 as a missing id.
+    """
+    org_id = str(current_user.get("org_id") or "")
+    if not org_id:
+        raise HTTPException(status_code=400, detail="Organisation required")
+    from core.tenant import set_tenant_context
+
+    await set_tenant_context(session, org_id)
+    row = (
+        await session.execute(
+            text(
+                """
+                UPDATE users
+                SET failed_login_attempts = 0,
+                    locked_until = NULL,
+                    updated_at = NOW()
+                WHERE id = :id AND org_id = :org_id
+                RETURNING id::text AS id, email::text AS email
+                """
+            ),
+            {"id": user_id, "org_id": org_id},
+        )
+    ).mappings().one_or_none()
+    if row is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    await append_audit_log(
+        session,
+        event_type="auth.unlock",
+        entity_type="user",
+        entity_id=str(row["id"]),
+        org_id=org_id,
+        actor=str(current_user.get("email") or current_user.get("sub") or "admin"),
+        payload={"target_email": row["email"]},
+    )
+    return {"user_id": str(row["id"]), "unlocked": True}
 
 
 @router.post("/invite")

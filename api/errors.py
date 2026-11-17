@@ -67,7 +67,13 @@ async def starlette_http_exception_handler(request: Request, exc: StarletteHTTPE
     """Maps Starlette/FastAPI HTTPException (including FastAPI subclass) to the standard envelope."""
     msg = _detail_to_message(exc.detail)
     code = _http_error_code(exc.status_code)
-    return json_error(code, msg, exc.status_code)
+    response = json_error(code, msg, exc.status_code)
+    # The envelope replaces the default body. Keep headers such as Retry-After
+    # on a login lockout, or clients cannot honour the lock window.
+    if exc.headers:
+        for key, value in exc.headers.items():
+            response.headers[key] = value
+    return response
 
 
 async def request_validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
