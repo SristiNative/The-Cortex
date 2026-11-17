@@ -44,19 +44,15 @@ docker exec -it the-cortex-1-postgres-1 \
 ```bash
 source .venv/bin/activate
 export PYTHONPATH=.
-# Host-run API against CI-style Postgres (port 5432). Local Docker
-# Compose in this repo does not publish Postgres; if your engine
-# maps it (this machine: 5434, user `cortex` / `cortex_ci_test`),
-# point DATABASE_URL at that socket instead. See AGENTS.md.
-export DATABASE_URL="postgresql+asyncpg://cortex_app:cortex_ci_test@127.0.0.1:5432/cortex"
-export JWT_SECRET="dev-secret-key-minimum-32-characters-long-xx"
-export CORTEX_LEGACY_DEMO_PASSWORD="admin"
+# Host-run API against your own Postgres. Local Docker Compose in this
+# repo does not publish Postgres; point DATABASE_URL at that socket if
+# you use one. See AGENTS.md. Credentials come from gitignored .env.local.
+bash scripts/generate_dev_env.sh
+set -a && source .env.local && set +a
 # Learning-loop agent — see README "Quickstart"
 # export MODEL_PROVIDER=anthropic   # requires ANTHROPIC_API_KEY
 # export MODEL_PROVIDER=ollama      # requires ollama serve; AGENT_MODEL default gemma4:12b
-export COMPLIANCE_ENGINE_STUB_PASSWORD="dev-stub"
-export COMPLIANCE_ENGINE_STUB_ACCESS_TOKEN="dev-stub-token"
-uvicorn api.main:app --port 8000
+uvicorn api.main:app --host 127.0.0.1 --port 8000
 ```
 
 Do NOT use `--reload` when running the test suite —
@@ -181,7 +177,7 @@ No application code changes required for new scenarios.
 
 - Connect as `cortex_app`, not `cortex` — RLS only binds
   for `cortex_app`
-- `cortex_app` password: `cortex_ci_test` (local dev)
+- `cortex_app` password: `POSTGRES_PASSWORD` from gitignored `.env.local` (local dev)
 - Audit log is append-only — no UPDATE or DELETE
 - Do not run `--reload` with pytest (advisory lock conflict)
 - JWT signing and verification use PyJWT with an explicit HS256 allowlist.

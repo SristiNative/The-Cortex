@@ -1,0 +1,5 @@
+Same tests after the fix, plus the existing import-time security tests.
+Command: .venv/bin/python -m pytest -q tests/test_production_dev_secrets.py tests/test_security_hardening.py --tb=short
+
+................                                                         [100%]
+16 passed in 18.88s

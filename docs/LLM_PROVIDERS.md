@@ -83,7 +83,7 @@ the practice id. Customer scenario drafts stay unpublished. See
 The `api` service passes through LLM env vars from your shell or `.env`:
 
 ```bash
-ANTHROPIC_API_KEY=sk-ant-... POSTGRES_PASSWORD=cortex-dev docker compose up -d --build api
+ANTHROPIC_API_KEY=sk-ant-... POSTGRES_PASSWORD="$POSTGRES_PASSWORD" docker compose up -d --build api
 ```
 
 Defaults: `CORTEX_LLM_PROVIDERS=anthropic,openai,stub` (stub used when keys are unset).

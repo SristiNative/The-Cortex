@@ -1,0 +1,22 @@
+New tests run against main's product code (security startup, docs, and compose unchanged).
+Command: .venv/bin/python -m pytest -q tests/test_production_dev_secrets.py --tb=line
+
+FFFFF                                                                    [100%]
+=================================== FAILURES ===================================
+E   AssertionError: production started without JWT_SECRET
+/workspace/tests/test_production_dev_secrets.py:59: AssertionError: production started without JWT_SECRET
+E   AssertionError: AGENTS.md contains a burned dev secret
+/workspace/tests/test_production_dev_secrets.py:112: AssertionError: AGENTS.md contains a burned dev secret
+E   AssertionError: compose.dev.yml still references COMPLIANCE_ENGINE_STUB_
+/workspace/tests/test_production_dev_secrets.py:127: AssertionError: compose.dev.yml still references COMPLIANCE_ENGINE_STUB_
+E   FileNotFoundError: [Errno 2] No such file or directory: '/workspace/.gitleaks.toml'
+/usr/lib/python3.12/pathlib.py:1015: FileNotFoundError: [Errno 2] No such file or directory: '/workspace/.gitleaks.toml'
+E   AssertionError: scripts/generate_dev_env.sh is missing
+/workspace/tests/test_production_dev_secrets.py:161: AssertionError: scripts/generate_dev_env.sh is missing
+=========================== short test summary info ============================
+FAILED tests/test_production_dev_secrets.py::test_production_rejects_missing_and_burned_jwt_secrets
+FAILED tests/test_production_dev_secrets.py::test_dev_instructions_have_no_burned_secrets_and_bind_loopback
+FAILED tests/test_production_dev_secrets.py::test_compose_drops_stub_secrets_and_dev_ports_are_loopback
+FAILED tests/test_production_dev_secrets.py::test_gitleaks_rule_matches_known_dev_strings
+FAILED tests/test_production_dev_secrets.py::test_generate_dev_env_writes_gitignored_random_values
+5 failed in 2.55s

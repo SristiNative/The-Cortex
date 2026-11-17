@@ -54,11 +54,9 @@ def verify_audit_stream_caller(
     import jwt
     from jwt.exceptions import InvalidTokenError
 
-    secret = (
-        os.getenv("JWT_SECRET")
-        or os.getenv("CORTEX_SECRET_KEY")
-        or "cortex-dev-jwt-signing-placeholder-not-for-production"
-    )
+    from core.burned_dev_secrets import DEV_JWT_PLACEHOLDER
+
+    secret = os.getenv("JWT_SECRET") or os.getenv("CORTEX_SECRET_KEY") or DEV_JWT_PLACEHOLDER
     try:
         claims = jwt.decode(token, secret, algorithms=["HS256"])
     except InvalidTokenError as exc:
