@@ -1,7 +1,9 @@
 name: astra-grc-ce-dev
 
+# Same split as the release file: the API environment carries the app role
+# password only. The migration superuser password stays on postgres and migrate.
 x-api-environment: &api-environment
-  DATABASE_URL: postgresql+asyncpg://cortex_app:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-cortex}
+  DATABASE_URL: postgresql+asyncpg://cortex_app:${CORTEX_APP_PASSWORD:?set CORTEX_APP_PASSWORD}@postgres:5432/${POSTGRES_DB:-cortex}
   CORTEX_ENVIRONMENT: ${CORTEX_ENVIRONMENT:-local}
   JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
   CORTEX_LEGACY_DEMO_PASSWORD: ${CORTEX_LEGACY_DEMO_PASSWORD:-}
@@ -40,6 +42,7 @@ services:
       PGUSER: ${POSTGRES_USER:-cortex}
       PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
       PGDATABASE: ${POSTGRES_DB:-cortex}
+      CORTEX_APP_PASSWORD: ${CORTEX_APP_PASSWORD:?set CORTEX_APP_PASSWORD}
     command: ["bash", "scripts/apply_cortex_schema.sh"]
     depends_on:
       postgres:

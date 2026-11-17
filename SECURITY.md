@@ -42,6 +42,7 @@ We respond within 48 hours and patch critical issues within 7 days.
 | SQL injection        | Parameterised queries only   |
 | Evidence integrity   | SHA-256 hash chain           |
 | Tenant isolation     | `org_id` scoping on all queries |
+| Database roles       | API logs in as `cortex_app` with `CORTEX_APP_PASSWORD`; migrations use `POSTGRES_PASSWORD` and that secret is not in the API environment |
 | LLM calls            | `core/llm` multi-provider router (Anthropic, OpenAI, stub); CircuitBreaker on ingest; no document body in audit payloads |
 | Supply chain (CI)    | `pip-audit` and `npm audit` (high severity threshold for npm) on push/PR to `main` |
 

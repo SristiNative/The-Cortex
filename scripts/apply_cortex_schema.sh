@@ -106,11 +106,24 @@ SQL
 
 psql -X -v ON_ERROR_STOP=1 -f "$sql_file"
 
-# The API uses the constrained role so RLS and append-only grants bind.
-if [[ -n "${PGPASSWORD:-}" ]]; then
-  psql -X -v ON_ERROR_STOP=1 --set=app_password="$PGPASSWORD" <<'SQL'
+# cortex_app is the API login. It must not inherit the migration user's
+# password or attributes: that secret is what lets a reader of the API
+# environment bypass RLS and rewrite the append-only audit log.
+# Attributes are enforced on every apply. The password changes only when
+# CORTEX_APP_PASSWORD is set, and is never copied from PGPASSWORD.
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+ALTER ROLE cortex_app WITH LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+SQL
+
+if [[ -n "${CORTEX_APP_PASSWORD:-}" ]]; then
+  if [[ "${CORTEX_APP_PASSWORD}" == "${PGPASSWORD:-}" ]]; then
+    echo "Warning: CORTEX_APP_PASSWORD matches the migration password. The API environment must not receive that secret." >&2
+  fi
+  psql -X -v ON_ERROR_STOP=1 --set=app_password="$CORTEX_APP_PASSWORD" <<'SQL'
 SELECT format('ALTER ROLE cortex_app WITH PASSWORD %L', :'app_password') \gexec
 SQL
+else
+  echo "CORTEX_APP_PASSWORD is unset; cortex_app password was not changed." >&2
 fi
 
 echo "Astra schema apply complete."

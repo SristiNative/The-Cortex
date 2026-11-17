@@ -33,7 +33,9 @@ logger = structlog.get_logger()
 
 
 def _validate_application_role_row(row: dict[str, object] | None) -> None:
-    if row is None:
+    # Missing ownership metadata fails closed. A role row that only reports
+    # superuser flags can still own tables, and the owner can rewrite grants.
+    if row is None or "owns_tables" not in row or row["owns_tables"] is None:
         raise RuntimeError("Unable to verify the database application role")
     if bool(row["rolsuper"]) or bool(row["rolbypassrls"]):
         raise RuntimeError(
@@ -41,10 +43,17 @@ def _validate_application_role_row(row: dict[str, object] | None) -> None:
             f"{row['role_name']!r} is superuser or BYPASSRLS. "
             "Run the API as cortex_app and use separate migration credentials."
         )
+    if bool(row["owns_tables"]):
+        raise RuntimeError(
+            "Unsafe DATABASE_URL: application role "
+            f"{row['role_name']!r} owns database tables. "
+            "Table ownership lets that role rewrite grants and bypass RLS. "
+            "Run migrations as a separate owner role."
+        )
 
 
 async def assert_application_role_is_rls_safe() -> None:
-    """Fail startup when the API connection can bypass tenant RLS."""
+    """Fail startup when the API connection can bypass tenant RLS or owns tables."""
     environment = next(
         (
             os.getenv(key, "").strip().lower()
@@ -65,7 +74,13 @@ async def assert_application_role_is_rls_safe() -> None:
                     """
                     SELECT current_user::text AS role_name,
                            r.rolsuper,
-                           r.rolbypassrls
+                           r.rolbypassrls,
+                           EXISTS (
+                               SELECT 1
+                               FROM pg_class c
+                               WHERE c.relowner = r.oid
+                                 AND c.relkind IN ('r', 'p')
+                           ) AS owns_tables
                     FROM pg_roles r
                     WHERE r.rolname = current_user
                     """
