@@ -1,0 +1,14 @@
+..FF.                                                                    [100%]
+=================================== FAILURES ===================================
+E   AssertionError: assert 'd' == ''
+      
+      + d
+/agent/repos/The-Cortex/tests/test_instruction_cohort_patch.py:131: AssertionError: assert 'd' == ''
+E   AssertionError: {"jurisdiction":"internal","purpose_tags":["learning","instruction"],"id":"88a52d87-15bb-49e9-9fb2-f1b1f4547c75","org_id":"org-409648d849f7","name":"c1","description":"d","status":"active","learner_count":0,"created_at":"2026-11-17T21:00:18.073271+00:00"}
+    assert 200 == 422
+     +  where 200 = <Response [200 OK]>.status_code
+/agent/repos/The-Cortex/tests/test_instruction_cohort_patch.py:162: AssertionError: {"jurisdiction":"internal","purpose_tags":["learning","instruction"],"id":"88a52d87-15bb-49e9-9fb2-f1b1f4547c75","org_id":"org-409648d849f7","name":"c1","description":"d","status":"active","learner_count":0,"created_at":"2026-11-17T21:00:18.073271+00:00"}
+=========================== short test summary info ============================
+FAILED tests/test_instruction_cohort_patch.py::test_explicit_null_description_clears_the_field
+FAILED tests/test_instruction_cohort_patch.py::test_explicit_null_name_returns_422
+2 failed, 3 passed in 1.80s

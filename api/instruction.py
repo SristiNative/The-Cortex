@@ -9,7 +9,7 @@ import uuid
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -44,6 +44,17 @@ class CohortPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=160)
     description: str | None = Field(default=None, max_length=4000)
     status: Literal["active", "archived"] | None = None
+
+    @model_validator(mode="after")
+    def reject_null_on_required_columns(self) -> "CohortPatch":
+        # name and status are NOT NULL and have no empty value. An explicit
+        # JSON null must fail validation. Omitting the key leaves model_fields_set
+        # without that name, so a partial body is still valid.
+        if "name" in self.model_fields_set and self.name is None:
+            raise ValueError("name cannot be null")
+        if "status" in self.model_fields_set and self.status is None:
+            raise ValueError("status cannot be null")
+        return self
 
 
 class MembershipInput(BaseModel):
@@ -258,22 +269,38 @@ async def update_cohort(
     db: AsyncSession = Depends(get_db),
 ) -> Cohort:
     effective = await bind_writable_org(db, user, _org(user, org_id))
-    values = body.model_dump(exclude_unset=True)
-    if not values:
+    supplied = body.model_fields_set
+    if not supplied:
         raise HTTPException(status_code=400, detail="No cohort changes supplied")
+    # Every bind is always present, so a partial body does not raise
+    # InvalidRequestError. model_fields_set is the assignment due_supplied
+    # pattern: an omitted key keeps the column, and a key that was sent is
+    # written. description is NOT NULL, so an explicit JSON null clears it
+    # to '' rather than storing NULL (the constraint would 500).
+    description = "" if body.description is None else body.description
     row = (
         await db.execute(
             text(
                 """
                 UPDATE cohorts SET
-                  name = COALESCE(:name, name),
-                  description = COALESCE(:description, description),
-                  status = COALESCE(:status, status), updated_at = NOW()
+                  name = CASE WHEN :name_supplied THEN :name ELSE name END,
+                  description = CASE WHEN :description_supplied THEN :description ELSE description END,
+                  status = CASE WHEN :status_supplied THEN :status ELSE status END,
+                  updated_at = NOW()
                 WHERE id = CAST(:id AS uuid) AND org_id = :org_id
                 RETURNING *
                 """
             ),
-            {"id": cohort_id, "org_id": effective, **values},
+            {
+                "id": cohort_id,
+                "org_id": effective,
+                "name": body.name,
+                "name_supplied": "name" in supplied,
+                "description": description,
+                "description_supplied": "description" in supplied,
+                "status": body.status,
+                "status_supplied": "status" in supplied,
+            },
         )
     ).mappings().first()
     if row is None:
@@ -285,7 +312,7 @@ async def update_cohort(
         entity_id=cohort_id,
         org_id=effective,
         actor=_actor(user),
-        payload={"fields": sorted(values)},
+        payload={"fields": sorted(supplied)},
     )
     cohorts = await list_cohorts(db, effective)
     return next(item for item in cohorts if item.id == cohort_id)
