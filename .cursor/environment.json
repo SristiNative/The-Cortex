@@ -6,7 +6,7 @@
   "terminals": [
     {
       "name": "api",
-      "command": "source .venv/bin/activate && PYTHONPATH=. DATABASE_URL=\"postgresql+asyncpg://cortex_app:cortex-dev@localhost:5432/cortex\" JWT_SECRET=\"dev-secret-key-minimum-32-characters-long-xx\" CORTEX_LEGACY_DEMO_PASSWORD=\"admin\" COMPLIANCE_ENGINE_STUB_PASSWORD=\"dev-stub\" COMPLIANCE_ENGINE_STUB_ACCESS_TOKEN=\"dev-stub-token\" uvicorn api.main:app --host 0.0.0.0 --port 8000"
+      "command": "bash -lc 'set -a && source .env.local && set +a && source .venv/bin/activate && export PYTHONPATH=. && exec uvicorn api.main:app --reload --host 127.0.0.1 --port 8000'"
     },
     {
       "name": "frontend",

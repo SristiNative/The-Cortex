@@ -2,7 +2,7 @@
 
 **Date:** 2026-05-21  
 **Package:** `cortex` 0.1.0 (`pyproject.toml`)  
-**Environment:** macOS; `POSTGRES_PASSWORD=cortex-dev docker compose up -d`; API `:8000`, frontend dev `:3000`  
+**Environment:** macOS; `POSTGRES_PASSWORD` set, then `docker compose up -d`; API `:8000`, frontend dev `:3000`  
 **Runner:** Local verification (CI-equivalent commands)
 
 ## Executive summary
@@ -50,7 +50,7 @@
 
 ```bash
 docker compose run --rm --no-deps \
-  -e DATABASE_URL=postgresql+asyncpg://cortex:cortex-dev@postgres:5432/cortex \
+  -e DATABASE_URL=postgresql+asyncpg://cortex:${POSTGRES_PASSWORD}@postgres:5432/cortex \
   -e PYTHONPATH=/app:.:/app/services/compliance-engine \
   -e CORTEX_DISABLE_RATE_LIMIT=1 -e CORTEX_TESTING=1 \
   -v "$(pwd)":/app -w /app api \

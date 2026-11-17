@@ -1,0 +1,50 @@
+# Custom secret scan for Astra GRC.
+# Extends the default rules. Do not remove useDefault: that would drop the
+# existing gitleaks rules and loosen CI.
+# The burned-dev rule names values that were committed before this change.
+# Those historical commits are allowlisted on this rule only, because git
+# history is not rewritten. New commits are not in the list. The denylist
+# module and this file are path-allowlisted so the rule can name the values.
+
+title = "Astra GRC"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "astra-burned-dev-credential"
+description = "Burned development credential. Do not reintroduce it."
+regex = '''dev-secret-key-minimum-32-characters-long-xx|dev-stub-token|cortex-dev'''
+keywords = [
+  "dev-secret-key-minimum-32-characters-long-xx",
+  "dev-stub-token",
+  "cortex-dev",
+]
+
+[rules.allowlist]
+description = "Denylist and rule source name the burned strings. Historical commits already contain them; history is not rewritten."
+paths = [
+  '''(?:^|/)core/burned_dev_secrets\.py$''',
+  '''(?:^|/)\.gitleaks\.toml$''',
+]
+commits = [
+  "cdb35bdbce13865b5df646dab649ca5a2e3ce5fa",
+  "b87863bb3b5e335703010c4c2f0bda8639957a72",
+  "878907b8c7c001f36c8d7c98a67f9896ff05a034",
+  "db4c123e4b1ac7efd85774b8967911436776217b",
+  "1a3abd26f83793d4efdecb07778250089e1d62ab",
+  "f713890858171c9a82cc1de0bd1e376f8b9cae6a",
+  "b7c66e8e70177c7b67b6b971aba1c57e9369af44",
+  "d57bf1a7c87a48694958b840010b826a759a4e15",
+  "790d20647c837a3ff9525125a3e07eeb9f9fd206",
+  "e2db5bcbb83164c4f5c659543cea4bd18e006384",
+  "00f38be36230d17a5ac3f3b58db09d2aab6fc0e3",
+  "5993ba107f51bf72f0085707c5cc73d5afa453c8",
+  "9294a807c7c57c81f0d2c311ce7916d294a03714",
+  "c0a05fbd62ffe2d46077c3b371bb103e49eaff1c",
+  "4a1dde44f93d02d9257663c068e26989a93c084a",
+  "7e55e94f2463099eec1b8b250a5fae5d56c82cb8",
+  "f8125ad4cffa8dc208941bc48de9f71b64023d03",
+  "d87fc6c504f0408155d63123eb35f7d94c321aef",
+  "9f9a761805c2f3c5109dbc187531cbb6c8c3a146",
+]
