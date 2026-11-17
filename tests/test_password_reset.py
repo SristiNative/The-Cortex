@@ -470,9 +470,52 @@ async def test_reset_token_is_not_logged_when_debug_flag_is_unset(
         assert redeemed.status_code == 200, redeemed.text
     captured = capsys.readouterr()
     blob = json.dumps(logs, default=str) + captured.out + captured.err
-    assert token not in blob
-    assert token[:12] not in blob
-    assert "token_preview" not in blob
+    _logs_omit_reset_secret(blob, token)
+
+
+@pytest.mark.asyncio
+async def test_debug_flag_unset_omits_token_from_api_and_cli_logs(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Criterion 4: neither the admin issue/redeem path nor the CLI logs the secret.
+
+    The CLI's own stdout still prints the link. That is the handoff, not a log.
+    """
+    await _require_db()
+    monkeypatch.delenv("CORTEX_DEBUG_RESET_LINK", raising=False)
+    admin = _register(client, "both-quiet")
+
+    with capture_logs() as logs:
+        issued = _issue(client, admin["access_token"], admin["user_id"])
+        assert issued.status_code == 200, issued.text
+        api_token = _token_from_issue(issued.json())
+        redeemed = _redeem(client, api_token, _password())
+        assert redeemed.status_code == 200, redeemed.text
+    captured = capsys.readouterr()
+    _logs_omit_reset_secret(
+        json.dumps(logs, default=str) + captured.out + captured.err,
+        api_token,
+    )
+
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(_ROOT)
+    env.pop("CORTEX_DEBUG_RESET_LINK", None)
+    proc = subprocess.run(
+        [sys.executable, str(_CLI), "--admin-email", admin["email"], "--user-email", admin["email"]],
+        cwd=_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    delivery = [line for line in proc.stdout.splitlines() if line.startswith("reset_path=")]
+    assert len(delivery) == 1
+    cli_token = delivery[0].split("#token=", 1)[1]
+    assert cli_token in delivery[0]
+    _logs_omit_reset_secret(_cli_log_text(proc.stdout, proc.stderr), cli_token)
 
 
 @pytest.mark.asyncio
@@ -495,8 +538,7 @@ async def test_cli_issues_a_link_for_an_admin_of_the_same_org(client: TestClient
     assert proc.returncode == 0, proc.stderr
     line = next(item for item in proc.stdout.splitlines() if item.startswith("reset_path="))
     token = line.split("#token=", 1)[1]
-    assert token not in proc.stderr
-    assert "token_preview" not in proc.stderr
+    _logs_omit_reset_secret(_cli_log_text(proc.stdout, proc.stderr), token)
     new_password = _password()
     assert _redeem(client, token, new_password).status_code == 200
     assert _login(client, admin["email"], new_password).status_code == 200
@@ -538,6 +580,27 @@ async def test_reset_ttl_defaults_to_60_minutes_and_is_configurable(
     assert len(rows) == 1
     stored_left = _minutes_until(rows[0][2].isoformat())
     assert 14 <= stored_left <= 16
+
+
+def _logs_omit_reset_secret(log_text: str, token: str) -> None:
+    """A log line must not carry the secret, a prefix of it, or a preview field."""
+    assert token not in log_text
+    assert token[:12] not in log_text
+    assert "token_preview" not in log_text.lower()
+
+
+def _cli_log_text(stdout: str, stderr: str) -> str:
+    """stderr plus any stdout that is not the link handoff.
+
+    ``reset_path=`` and ``expires_at=`` are the administrator's copy of the
+    link. They are not log lines.
+    """
+    other_stdout = [
+        line
+        for line in stdout.splitlines()
+        if not line.startswith(("reset_path=", "expires_at="))
+    ]
+    return stderr + "\n" + "\n".join(other_stdout)
 
 
 def _minutes_until(iso: str) -> float:
