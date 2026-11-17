@@ -24,11 +24,9 @@ async function authenticate(page: Page): Promise<void> {
   });
   await page.route("**/api/v1/**", async (route) => {
     const url = route.request().url();
-    const body = url.includes("learning-plan")
-      ? { practices: [], tracks: [] }
-      : url.includes("practices")
-        ? []
-        : { users: [] };
+    // List endpoints (including /learning/sessions) must be arrays. A JSON
+    // object makes Practice Library throw while rendering and unmount <main>.
+    const body = url.includes("learning-plan") ? { practices: [], tracks: [] } : [];
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   });
 }
