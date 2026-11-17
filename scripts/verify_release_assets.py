@@ -81,6 +81,7 @@ for required in (
     "ASTRA_API_IMAGE",
     "ASTRA_FRONTEND_IMAGE",
     "ASTRA_DATA_VOLUME",
+    "CORTEX_APP_PASSWORD",
     "astra-grc-ce-api",
     "astra-grc-ce-frontend",
 ):

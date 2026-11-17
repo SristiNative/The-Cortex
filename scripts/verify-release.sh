@@ -14,6 +14,7 @@ if grep -R -E -i '\b(UPDATE|DELETE)[[:space:]]+audit_log\b' scripts release comp
 fi
 
 export POSTGRES_PASSWORD=release-verification-password
+export CORTEX_APP_PASSWORD=release-verification-app-password
 export JWT_SECRET=release-verification-jwt-secret-at-least-32-characters
 export COMPLIANCE_ENGINE_STUB_PASSWORD=release-verification-stub-password
 export COMPLIANCE_ENGINE_STUB_ACCESS_TOKEN=release-verification-stub-token
@@ -22,6 +23,10 @@ if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; 
   docker compose config --quiet
   docker compose -f compose.dev.yml config --quiet
   docker compose -f release/compose.yml config --quiet
+  # Resolved config, not the source anchor: the api service must not carry
+  # the migration password key or its value.
+  docker compose -f release/compose.yml config | python3 "$ROOT/scripts/assert_api_db_password.py"
+  docker compose -f compose.dev.yml config | python3 "$ROOT/scripts/assert_api_db_password.py"
   if [[ "${1:-}" == "--build" ]]; then
     docker build --check .
     docker build --check frontend

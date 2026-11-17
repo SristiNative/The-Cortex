@@ -1,7 +1,10 @@
 name: astra-grc-ce
 
+# The API logs in as cortex_app. That password is not the migration superuser
+# password, so a copy of the API environment cannot bypass RLS or rewrite the
+# append-only audit log.
 x-api-environment: &api-environment
-  DATABASE_URL: postgresql+asyncpg://cortex_app:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-cortex}
+  DATABASE_URL: postgresql+asyncpg://cortex_app:${CORTEX_APP_PASSWORD:?set CORTEX_APP_PASSWORD}@postgres:5432/${POSTGRES_DB:-cortex}
   CORTEX_ENVIRONMENT: production
   JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
   CORTEX_LEGACY_DEMO_PASSWORD: ""
@@ -40,6 +43,8 @@ services:
       PGUSER: ${POSTGRES_USER:-cortex}
       PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
       PGDATABASE: ${POSTGRES_DB:-cortex}
+      # Applied to cortex_app after migrations. Never copied from PGPASSWORD.
+      CORTEX_APP_PASSWORD: ${CORTEX_APP_PASSWORD:?set CORTEX_APP_PASSWORD}
     command: ["bash", "scripts/apply_cortex_schema.sh"]
     depends_on:
       postgres:

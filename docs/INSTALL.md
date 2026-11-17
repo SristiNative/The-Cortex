@@ -21,6 +21,12 @@ the pinned images, runs migrations once, and waits for healthy services. Open
 `http://127.0.0.1:8080`. Only the frontend port binds to the host; PostgreSQL
 and the API remain on the private Compose network.
 
+`POSTGRES_PASSWORD` is the migration role. `CORTEX_APP_PASSWORD` is the API
+role (`cortex_app`) and is a different secret. The API service does not receive
+the migration password. An existing 1.1.0 `.env` that has only the shared
+password must be upgraded with `./scripts/upgrade.sh`, which backs up the
+database before rotating `cortex_app`.
+
 Review `.env` before exposing Astra GRC CE through a reverse proxy. Release
 images are version-pinned; use digests when your deployment policy requires them.
 

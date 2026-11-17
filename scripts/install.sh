@@ -17,18 +17,17 @@ image_tag="v$product_version"
 
 if [[ ! -f "$ENV_FILE" ]]; then
   umask 077
-  random_secret() {
-    if command -v openssl >/dev/null 2>&1; then
-      openssl rand -hex "$1"
-    else
-      python3 -c "import secrets; print(secrets.token_hex($1))"
-    fi
-  }
+  db_password="$(random_secret 24)"
+  app_password="$(random_secret 24)"
+  while [[ "$app_password" == "$db_password" ]]; do
+    app_password="$(random_secret 24)"
+  done
   cat >"$ENV_FILE" <<EOF
 ASTRA_PORT=${ASTRA_PORT:-8080}
 POSTGRES_USER=cortex
 POSTGRES_DB=cortex
-POSTGRES_PASSWORD=$(random_secret 24)
+POSTGRES_PASSWORD=${db_password}
+CORTEX_APP_PASSWORD=${app_password}
 JWT_SECRET=$(random_secret 32)
 COMPLIANCE_ENGINE_STUB_PASSWORD=$(random_secret 24)
 COMPLIANCE_ENGINE_STUB_ACCESS_TOKEN=$(random_secret 32)
@@ -50,6 +49,9 @@ else
 fi
 
 require_release_files
+# A 1.1.0 env file has no separate app password. Refuse to boot the API with
+# the migration secret; upgrade.sh backs up the database before rotating it.
+require_distinct_app_password
 
 gemma_archive="${ASTRA_GEMMA_ARCHIVE:-$ROOT/models/gemma4/astra-gemma4-12b.tar}"
 if [[ -f "$gemma_archive" ]]; then

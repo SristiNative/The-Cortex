@@ -26,8 +26,8 @@ Redis and the Shasta worker are optional and not needed for core end-to-end use.
    |-------|-----------|------|----------|----------|
    | **This Cursor Cloud VM — API** | `localhost:5432` (native apt, not Docker) | `cortex_app` | `cortex-dev` | `cortex` |
    | **This Cursor Cloud VM — migrations** | `localhost:5432` (native apt, not Docker) | `cortex` | `cortex-dev` | `cortex` |
-   | **CI** (GitHub Actions service container) | `localhost:5432` | `cortex_app` | `cortex_ci_test` | `cortex` |
-   | **Local Docker Compose** (this repo file does not publish Postgres) | compose network only | `cortex` / `cortex_app` | `$POSTGRES_PASSWORD` | `cortex` |
+   | **CI** (GitHub Actions service container) | `localhost:5432` | migration `cortex` / API `cortex_app` | migration `cortex_ci_test`, API `cortex_app_ci_test` | `cortex` |
+   | **Local Docker Compose** (this repo file does not publish Postgres) | compose network only | migration `cortex`, API `cortex_app` | `$POSTGRES_PASSWORD` and `$CORTEX_APP_PASSWORD` | `cortex` |
    | **This laptop's running compose** (`the-cortex-1-postgres-1`) | `127.0.0.1:5434` | `cortex` | `cortex_ci_test` | `cortex` |
 
    On this VM the `cortex` migration role, non-superuser `cortex_app` API role, database, and full schema were provisioned during environment setup and persist. If the DB is ever missing, recreate it:
