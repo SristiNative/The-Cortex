@@ -100,7 +100,8 @@ jobs:
       PGUSER: cortex
       PGPASSWORD: cortex_ci_test
       PGDATABASE: cortex
-      DATABASE_URL: postgresql+asyncpg://cortex_app:cortex_ci_test@localhost:5432/cortex
+      CORTEX_APP_PASSWORD: cortex_app_ci_test
+      DATABASE_URL: postgresql+asyncpg://cortex_app:cortex_app_ci_test@localhost:5432/cortex
       PYTHONPATH: "."
     steps:
       - uses: actions/checkout@v7
@@ -115,6 +116,9 @@ jobs:
 
       - name: Apply database schema
         run: bash scripts/apply_cortex_schema.sh
+
+      - name: Assert cortex_app is unprivileged and owns no tables
+        run: bash scripts/assert_cortex_app_boundary.sh
 
       - name: Verify migration 018 (decommissioned tables dropped)
         run: |
@@ -153,7 +157,8 @@ jobs:
       PGUSER: cortex
       PGPASSWORD: cortex_ci_test
       PGDATABASE: cortex
-      DATABASE_URL: postgresql+asyncpg://cortex_app:cortex_ci_test@localhost:5432/cortex
+      CORTEX_APP_PASSWORD: cortex_app_ci_test
+      DATABASE_URL: postgresql+asyncpg://cortex_app:cortex_app_ci_test@localhost:5432/cortex
       PYTHONPATH: "."
       JWT_SECRET: ci-jwt-secret-key-minimum-32-characters-xx
       CORTEX_LEGACY_DEMO_PASSWORD: admin
@@ -170,6 +175,9 @@ jobs:
 
       - name: Apply database schema
         run: bash scripts/apply_cortex_schema.sh
+
+      - name: Assert cortex_app is unprivileged and owns no tables
+        run: bash scripts/assert_cortex_app_boundary.sh
 
       - name: Verify migration 018 (decommissioned tables dropped)
         run: |

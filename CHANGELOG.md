@@ -10,6 +10,7 @@ Release lines **v0.1.0–v0.7.x** below reflect repository tags and merge histor
 
 - **Dependency audit:** floor `pypdf` at 6.21.4 (stay on 6.x; 7.x is a separate major) and `opentelemetry-api` at 1.45.2 so `pip-audit` is clean. Removed the unused `moto` dev extra, which was the only reason `boto3`, `botocore`, and `python-dateutil` were locked.
 - **Dependabot:** pip updates are split into runtime and dev groups and ignore semver-major bumps, so pypdf 6→7 and python-dateutil 2→4 land as their own PRs.
+- **Separate API database password (S-01).** Release installs generate `CORTEX_APP_PASSWORD` for the `cortex_app` login. The API environment no longer receives `POSTGRES_PASSWORD`. Upgrades from a 1.1.0 shared password rotate `cortex_app` after a backup, and the API refuses to start when its role is superuser, has `BYPASSRLS`, or owns tables.
 
 ### Added
 

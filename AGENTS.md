@@ -26,8 +26,8 @@ Redis and the Shasta worker are optional and not needed for core end-to-end use.
    |-------|-----------|------|----------|----------|
    | **This Cursor Cloud VM — API** | `127.0.0.1:5432` (native apt, not Docker) | `cortex_app` | `POSTGRES_PASSWORD` in `.env.local` | `cortex` |
    | **This Cursor Cloud VM — migrations** | `127.0.0.1:5432` (native apt, not Docker) | `cortex` | `POSTGRES_PASSWORD` in `.env.local` | `cortex` |
-   | **CI** (GitHub Actions service container) | `127.0.0.1:5432` | `cortex_app` | `POSTGRES_PASSWORD` in `.github/workflows/ci.yml` | `cortex` |
-   | **Local Docker Compose** (this repo file does not publish Postgres) | compose network only | `cortex` / `cortex_app` | `$POSTGRES_PASSWORD` | `cortex` |
+   | **CI** (GitHub Actions service container) | `127.0.0.1:5432` | migration `cortex`, API `cortex_app` | `POSTGRES_PASSWORD` and `CORTEX_APP_PASSWORD` in `.github/workflows/ci.yml` | `cortex` |
+   | **Local Docker Compose** (this repo file does not publish Postgres) | compose network only | migration `cortex`, API `cortex_app` | `$POSTGRES_PASSWORD` and `$CORTEX_APP_PASSWORD` | `cortex` |
    | **A laptop Compose engine** (`the-cortex-1-postgres-1`) | `127.0.0.1:5434` | `cortex` | that engine's own `POSTGRES_PASSWORD` | `cortex` |
 
    On this VM the `cortex` migration role, non-superuser `cortex_app` API role, database, and schema are provisioned by `.cursor/install.sh`. That script runs `scripts/generate_dev_env.sh`, which writes gitignored `.env.local` with a random `POSTGRES_PASSWORD` and `JWT_SECRET`, then aligns both roles to that password. If the database is missing, re-run `bash .cursor/install.sh`. Do not paste passwords into this file.
