@@ -5,112 +5,237 @@ on:
     tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
   workflow_dispatch:
     inputs:
-      version:
-        description: "Release version (vMAJOR.MINOR.PATCH)"
-        required: true
+      dry_run:
+        description: "Build images for the VERSION file and stop. This dispatch never logs in to GHCR, never pushes, and never creates a GitHub Release."
+        type: boolean
+        default: true
 
-permissions:
-  contents: write
-  packages: write
-  id-token: write
-  attestations: write
+# No workflow-wide token. Each job sets the smallest scope it uses.
+permissions: {}
 
 env:
   REGISTRY: ghcr.io
-  API_IMAGE: ghcr.io/${{ github.repository_owner }}/astra-grc-ce-api
-  FRONTEND_IMAGE: ghcr.io/${{ github.repository_owner }}/astra-grc-ce-frontend
 
 jobs:
-  release:
+  preflight:
+    name: Release — asset preflight
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Verify release assets
+        run: ./scripts/verify-release.sh
+
+  dry-run:
+    name: Release — dry run build
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    needs: preflight
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Resolve VERSION
+        id: version
+        run: |
+          version="v$(tr -d '[:space:]' < VERSION)"
+          [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+          echo "semver=${version#v}" >> "$GITHUB_OUTPUT"
+          echo "workflow_dispatch does not publish. Push a vX.Y.Z or vX.Y.Z-rc.N tag to sign and release."
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - name: Build API (no push)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: astra-grc-ce-api:${{ steps.version.outputs.value }}
+          build-args: |
+            ASTRA_VERSION=${{ steps.version.outputs.semver }}
+            VCS_REF=${{ github.sha }}
+          labels: |
+            org.opencontainers.image.version=${{ steps.version.outputs.semver }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+      - name: Build frontend (no push)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: frontend
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: astra-grc-ce-frontend:${{ steps.version.outputs.value }}
+          build-args: |
+            ASTRA_VERSION=${{ steps.version.outputs.semver }}
+            VCS_REF=${{ github.sha }}
+          labels: |
+            org.opencontainers.image.version=${{ steps.version.outputs.semver }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+      - name: Check image labels match VERSION
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+          SEMVER: ${{ steps.version.outputs.semver }}
+        run: |
+          for image in astra-grc-ce-api astra-grc-ce-frontend; do
+            got="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' "$image:$VERSION")"
+            echo "$image label=$got"
+            test "$got" = "$SEMVER"
+          done
+          echo "Dry run built $VERSION and did not push or sign."
+
+  publish:
+    name: Release — sign and publish
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    needs: preflight
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
-      - name: Resolve version
+      - name: Resolve tag
         id: version
-        env:
-          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
-            version="$INPUT_VERSION"
-          else
-            version="$GITHUB_REF_NAME"
-          fi
+          version="$GITHUB_REF_NAME"
           [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]
           echo "value=$version" >> "$GITHUB_OUTPUT"
           echo "semver=${version#v}" >> "$GITHUB_OUTPUT"
+          owner="$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
+          echo "api_image=ghcr.io/${owner}/astra-grc-ce-api" >> "$GITHUB_OUTPUT"
+          echo "frontend_image=ghcr.io/${owner}/astra-grc-ce-frontend" >> "$GITHUB_OUTPUT"
 
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v4
+      # Multi-arch publish. Major tag only: the commit lookup was rate-limited.
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Verify release assets
-        run: ./scripts/verify-release.sh
-
       - name: Build and push API
-        uses: docker/build-push-action@v7
+        id: api
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ${{ env.API_IMAGE }}:${{ steps.version.outputs.value }}
+          tags: ${{ steps.version.outputs.api_image }}:${{ steps.version.outputs.value }}
           build-args: |
             ASTRA_VERSION=${{ steps.version.outputs.semver }}
             VCS_REF=${{ github.sha }}
+          labels: |
+            org.opencontainers.image.version=${{ steps.version.outputs.semver }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
 
       - name: Build and push frontend
-        uses: docker/build-push-action@v7
+        id: frontend
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: frontend
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ${{ env.FRONTEND_IMAGE }}:${{ steps.version.outputs.value }}
+          tags: ${{ steps.version.outputs.frontend_image }}:${{ steps.version.outputs.value }}
           build-args: |
             ASTRA_VERSION=${{ steps.version.outputs.semver }}
             VCS_REF=${{ github.sha }}
+          labels: |
+            org.opencontainers.image.version=${{ steps.version.outputs.semver }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
 
-      - uses: sigstore/cosign-installer@v3
-      - name: Keyless-sign image indexes
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
+
+      - name: Keyless-sign image indexes by digest
         env:
-          VERSION: ${{ steps.version.outputs.value }}
+          API_IMAGE: ${{ steps.version.outputs.api_image }}
+          API_DIGEST: ${{ steps.api.outputs.digest }}
+          FRONTEND_IMAGE: ${{ steps.version.outputs.frontend_image }}
+          FRONTEND_DIGEST: ${{ steps.frontend.outputs.digest }}
         run: |
-          cosign sign --yes "$API_IMAGE:$VERSION"
-          cosign sign --yes "$FRONTEND_IMAGE:$VERSION"
+          # id-token: write supplies the keyless OIDC token. Do not sign the tag.
+          cosign sign --yes "${API_IMAGE}@${API_DIGEST}"
+          cosign sign --yes "${FRONTEND_IMAGE}@${FRONTEND_DIGEST}"
+
+      - name: Attest API image
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-name: ${{ steps.version.outputs.api_image }}
+          subject-digest: ${{ steps.api.outputs.digest }}
+          push-to-registry: true
+
+      - name: Attest frontend image
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-name: ${{ steps.version.outputs.frontend_image }}
+          subject-digest: ${{ steps.frontend.outputs.digest }}
+          push-to-registry: true
 
       - name: Generate API SBOM
-        uses: anchore/sbom-action@v0
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
         with:
-          image: ${{ env.API_IMAGE }}:${{ steps.version.outputs.value }}
+          image: ${{ steps.version.outputs.api_image }}@${{ steps.api.outputs.digest }}
           format: spdx-json
           output-file: astra-grc-ce-api.spdx.json
 
       - name: Generate frontend SBOM
-        uses: anchore/sbom-action@v0
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
         with:
-          image: ${{ env.FRONTEND_IMAGE }}:${{ steps.version.outputs.value }}
+          image: ${{ steps.version.outputs.frontend_image }}@${{ steps.frontend.outputs.digest }}
           format: spdx-json
           output-file: astra-grc-ce-frontend.spdx.json
+
+      - name: Attest SBOMs by digest
+        env:
+          API_IMAGE: ${{ steps.version.outputs.api_image }}
+          API_DIGEST: ${{ steps.api.outputs.digest }}
+          FRONTEND_IMAGE: ${{ steps.version.outputs.frontend_image }}
+          FRONTEND_DIGEST: ${{ steps.frontend.outputs.digest }}
+        run: |
+          cosign attest --yes --type spdxjson --predicate astra-grc-ce-api.spdx.json "${API_IMAGE}@${API_DIGEST}"
+          cosign attest --yes --type spdxjson --predicate astra-grc-ce-frontend.spdx.json "${FRONTEND_IMAGE}@${FRONTEND_DIGEST}"
 
       - name: Build downloadable bundle
         env:
           VERSION: ${{ steps.version.outputs.value }}
         run: ./scripts/build-release.sh "$VERSION"
 
-      - name: Checksum and sign release artifacts
+      - name: Record digests, checksum, and sign the bundle
         env:
           VERSION: ${{ steps.version.outputs.value }}
+          API_IMAGE: ${{ steps.version.outputs.api_image }}
+          API_DIGEST: ${{ steps.api.outputs.digest }}
+          FRONTEND_IMAGE: ${{ steps.version.outputs.frontend_image }}
+          FRONTEND_DIGEST: ${{ steps.frontend.outputs.digest }}
         run: |
-          cp ./*.spdx.json "release/dist/$VERSION/"
-          cd "release/dist/$VERSION"
-          sha256sum ./*.tar.gz ./*.spdx.json > SHA256SUMS
-          cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
+          dest="release/dist/$VERSION"
+          cp ./*.spdx.json "$dest/"
+          {
+            printf '%s@%s\n' "$API_IMAGE" "$API_DIGEST"
+            printf '%s@%s\n' "$FRONTEND_IMAGE" "$FRONTEND_DIGEST"
+          } > "$dest/image-digests.txt"
+          (
+            cd "$dest"
+            sha256sum ./*.tar.gz ./*.spdx.json ./image-digests.txt > SHA256SUMS
+            cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
+          )
 
       - name: Publish release assets
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
         with:
+          tag_name: ${{ steps.version.outputs.value }}
+          prerelease: ${{ contains(steps.version.outputs.value, '-rc') }}
           files: release/dist/${{ steps.version.outputs.value }}/*
+          # Package visibility is a GHCR setting. This workflow does not change it.

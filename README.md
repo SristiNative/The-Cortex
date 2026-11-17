@@ -37,18 +37,16 @@ ISO 27001 track:
 
 ## Quickstart — signed release
 
-Download `astra-grc-ce-release-files.tar.gz`, `SHA256SUMS`, and
-`SHA256SUMS.sigstore.json` from the desired GitHub Release. Verify the keyless
-signature and checksums before installation:
+Download `astra-grc-ce-release-files.tar.gz`, `SHA256SUMS`,
+`SHA256SUMS.sigstore.json`, `image-digests.txt`, and the two SPDX SBOMs from
+the desired GitHub Release into one directory. From a checkout, verify the
+keyless bundle signature and both image digests before installation.
+`scripts/verify-release.sh` requires the signature identity
+`release.yml@refs/tags/*`:
 
 ```bash
-cosign verify-blob \
-  --bundle SHA256SUMS.sigstore.json \
-  --certificate-identity-regexp 'https://github.com/astra-ssj/The-Cortex/.github/workflows/release.yml@refs/tags/.*' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  SHA256SUMS
-grep 'astra-grc-ce-release-files.tar.gz' SHA256SUMS | sha256sum --check
-tar -xzf astra-grc-ce-release-files.tar.gz
+./scripts/verify-release.sh --published /path/to/downloads v1.1.1
+tar -xzf /path/to/downloads/astra-grc-ce-release-files.tar.gz
 ./scripts/install.sh
 ```
 

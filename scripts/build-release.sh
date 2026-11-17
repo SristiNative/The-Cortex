@@ -9,11 +9,16 @@ version="${1:-}"
   echo "Usage: $0 vMAJOR.MINOR.PATCH" >&2
   exit 2
 }
-expected_version="v$(tr -d '[:space:]' <"$ROOT/VERSION")"
-[[ "$version" == "$expected_version" ]] || {
-  echo "Release version $version does not match VERSION ($expected_version)." >&2
+file_version="$(tr -d '[:space:]' <"$ROOT/VERSION")"
+if [[ "$version" == "v${file_version}" ]]; then
+  :
+elif [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+[.-] ]]; then
+  # v1.1.1-rc.1 can be cut before VERSION moves. The tag is the image label.
+  echo "Prerelease $version; VERSION file is v${file_version}. Image labels use the tag." >&2
+else
+  echo "Release version $version does not match VERSION (v${file_version})." >&2
   exit 2
-}
+fi
 command -v docker >/dev/null 2>&1 || {
   echo "Docker is required." >&2
   exit 127

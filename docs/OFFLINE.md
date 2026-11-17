@@ -9,10 +9,10 @@ defaults both model routes to `stub`; leave `ANTHROPIC_API_KEY` and
 On a connected build host:
 
 ```bash
-./scripts/build-release.sh v1.0.0
+./scripts/build-release.sh "v$(tr -d '[:space:]' < VERSION)"
 ```
 
-Copy the resulting `release/dist/v1.0.0` directory through your approved media
+Copy the resulting `release/dist/vX.Y.Z` directory through your approved media
 process. Verify `SHA256SUMS` before use. On the disconnected host:
 
 ```bash

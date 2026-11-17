@@ -20,8 +20,11 @@ RUN python -m venv /opt/venv \
 
 FROM python:3.12-slim AS runtime
 
-ARG ASTRA_VERSION=dev
+# Empty default used to fall through to a stale label. Callers pass the
+# git tag (v stripped) or the VERSION file. A missing arg fails the build.
+ARG ASTRA_VERSION
 ARG VCS_REF=unknown
+RUN test -n "$ASTRA_VERSION"
 LABEL org.opencontainers.image.title="Astra GRC Community Edition API" \
       org.opencontainers.image.version="${ASTRA_VERSION}" \
       org.opencontainers.image.revision="${VCS_REF}" \

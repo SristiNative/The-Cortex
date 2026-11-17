@@ -87,4 +87,18 @@ for required in (
     if required not in release_text:
         fail(f"required Astra CE release name is absent: {required}")
 
+compose_dev = (ROOT / "compose.dev.yml").read_text(encoding="utf-8")
+fallback = f"${{ASTRA_IMAGE_VERSION:-{version}}}"
+if compose_dev.count(fallback) != 3:
+    fail("compose.dev.yml must pass the VERSION file into all three image builds")
+if "${ASTRA_VERSION" in compose_dev:
+    fail("compose.dev.yml must not take image labels from ASTRA_VERSION in .env")
+env_example = (ROOT / ".env.example").read_text(encoding="utf-8")
+if "ASTRA_VERSION=" in env_example:
+    fail(".env.example must not set ASTRA_VERSION; it overrode image labels")
+for image in ("astra-grc-ce-api", "astra-grc-ce-frontend"):
+    pin = f"ghcr.io/astra-ssj/{image}:v{version}"
+    if pin not in env_example:
+        fail(f".env.example image pin does not match VERSION: {pin}")
+
 print(f"Astra GRC CE release assets verified at version {version} through migration 045.")

@@ -32,8 +32,10 @@ services:
     build:
       context: .
       target: runtime
+      # Image labels follow the VERSION file. ASTRA_VERSION in .env used to
+      # override this (the example still said 1.0.0) and bake the wrong label.
       args:
-        ASTRA_VERSION: ${ASTRA_VERSION:-1.1.0}
+        ASTRA_VERSION: ${ASTRA_IMAGE_VERSION:-1.1.0}
     environment:
       PGHOST: postgres
       PGPORT: "5432"
@@ -50,8 +52,10 @@ services:
     build:
       context: .
       target: runtime
+      # Image labels follow the VERSION file. ASTRA_VERSION in .env used to
+      # override this (the example still said 1.0.0) and bake the wrong label.
       args:
-        ASTRA_VERSION: ${ASTRA_VERSION:-1.1.0}
+        ASTRA_VERSION: ${ASTRA_IMAGE_VERSION:-1.1.0}
     environment: *api-environment
     depends_on:
       migrate:
@@ -80,8 +84,10 @@ services:
   frontend:
     build:
       context: ./frontend
+      # Image labels follow the VERSION file. ASTRA_VERSION in .env used to
+      # override this (the example still said 1.0.0) and bake the wrong label.
       args:
-        ASTRA_VERSION: ${ASTRA_VERSION:-1.1.0}
+        ASTRA_VERSION: ${ASTRA_IMAGE_VERSION:-1.1.0}
     ports:
       # Dev publishes on loopback only. Release compose already does the same.
       - "127.0.0.1:${ASTRA_PORT:-8080}:8080"
