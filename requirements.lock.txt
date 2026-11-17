@@ -4,7 +4,7 @@
 #
 #    pip-compile --extra=dev --output-file=requirements.lock.txt --strip-extras pyproject.toml
 #
-annotated-doc==0.0.5
+annotated-doc==0.0.6
     # via fastapi
 annotated-types==0.8.0
     # via pydantic
@@ -34,7 +34,7 @@ cffi==2.1.1
     # via cryptography
 click==8.5.1
     # via uvicorn
-coverage==7.17.2
+coverage==7.17.3
     # via pytest-cov
 cryptography==50.0.2
     # via astra-grc-ce (pyproject.toml)
@@ -42,7 +42,7 @@ deprecated==3.0.1
     # via limits
 docstring-parser==0.18.0
     # via anthropic
-fastapi==0.162.4
+fastapi==0.163.0
     # via astra-grc-ce (pyproject.toml)
 filelock==4.2.10
     # via astra-grc-ce (pyproject.toml)
@@ -134,7 +134,7 @@ pytest==9.2.0
     #   astra-grc-ce (pyproject.toml)
     #   pytest-asyncio
     #   pytest-cov
-pytest-asyncio==1.4.1.post1
+pytest-asyncio==1.5.0
     # via astra-grc-ce (pyproject.toml)
 pytest-cov==7.1.0
     # via astra-grc-ce (pyproject.toml)
@@ -152,7 +152,7 @@ redis==8.1.0
     # via astra-grc-ce (pyproject.toml)
 rich==15.0.0
     # via bandit
-ruff==0.17.4
+ruff==0.17.5
     # via astra-grc-ce (pyproject.toml)
 slowapi==0.1.10
     # via astra-grc-ce (pyproject.toml)
@@ -162,7 +162,7 @@ sqlalchemy==2.1.8
     # via astra-grc-ce (pyproject.toml)
 starlette==1.10.0
     # via fastapi
-stevedore==5.9.1
+stevedore==5.10.0
     # via bandit
 structlog==26.1.0
     # via astra-grc-ce (pyproject.toml)
