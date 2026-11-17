@@ -45,6 +45,11 @@ trap cleanup EXIT
 
 ./scripts/verify-release.sh
 
+# verify-release.sh must not inherit these, so they are unset above. The
+# install env file still has to provide them or Compose refuses to start.
+export COMPLIANCE_ENGINE_STUB_PASSWORD="${COMPLIANCE_ENGINE_STUB_PASSWORD:-astra-ci-stub-password}"
+export COMPLIANCE_ENGINE_STUB_ACCESS_TOKEN="${COMPLIANCE_ENGINE_STUB_ACCESS_TOKEN:-astra-ci-stub-token}"
+
 umask 077
 cat >"$ENV_FILE" <<EOF
 ASTRA_PORT=${ASTRA_PORT}
