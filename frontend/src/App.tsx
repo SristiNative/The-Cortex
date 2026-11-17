@@ -12,6 +12,7 @@ import {
 import { getToken, getUser, revokeCurrentSession } from "./api/client";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
+import ResetPassword from "./pages/ResetPassword";
 import Onboarding from "./pages/Onboarding";
 import { logoutCortexBrowserSession } from "./lib/cortexSession";
 import { Sidebar, SIDEBAR_WIDTH_PX } from "./components/Sidebar";
@@ -151,6 +152,7 @@ function AppRoutes() {
       <Route path="/" element={<RootRedirect />} />
       <Route path="/login" element={<LoginScreen />} />
       <Route path="/register" element={<Register />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
       <Route element={<AuthGate />}>
         <Route path="/onboarding" element={<Onboarding />} />
         <Route element={<MainChrome />}>

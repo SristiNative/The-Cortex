@@ -263,6 +263,10 @@ export default function Login({ onSuccess }: LoginProps) {
           </div>
         </div>
 
+        <p id="forgot-password-help" style={{ margin: "0 0 16px", color: "var(--text-tertiary)", fontSize: 12, lineHeight: 1.5 }}>
+          Forgot your password? Contact your organisation administrator. Reset links are not emailed.
+        </p>
+
         <button
           type="submit"
           disabled={loading}

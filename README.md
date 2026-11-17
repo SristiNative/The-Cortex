@@ -125,6 +125,8 @@ Tags reachable from `main`, most recent first:
 
 FastAPI + PostgreSQL (RLS, append-only audit) + a React SPA. Agent output is schema-validated in `core/agents/harness.py` before it touches session state. Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+Password reset is an administrator-issued, single-use link (Settings → Users, or `scripts/issue_password_reset.py`). The product does not send email; SMTP delivery is deferred to 1.2. See [SECURITY.md](SECURITY.md).
+
 ## What's in this repository
 
 This tree was forked from a broader compliance platform. Modules such as assessments, findings, posture, and connectors are **demo backdrop from that architecture**, not Community Edition product features. The product surface is the learning loop (scenarios, adversarial stakeholder, grading, debrief). Do not treat inherited screens as supported CE capabilities.

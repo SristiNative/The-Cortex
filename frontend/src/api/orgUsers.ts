@@ -62,6 +62,21 @@ export function changePassword(body: {
   });
 }
 
+export interface PasswordResetLink {
+  user_id: string;
+  expires_at: string;
+  ttl_minutes: number;
+  reset_path: string;
+  message: string;
+}
+
+export function issuePasswordReset(userId: string): Promise<PasswordResetLink> {
+  return fetchApi<PasswordResetLink>(
+    `/api/v1/auth/users/${encodeURIComponent(userId)}/password-reset`,
+    { method: "POST", body: "{}" },
+  );
+}
+
 export function inviteOrgUser(body: {
   email: string;
   role?: string;

@@ -23,7 +23,7 @@ from core.audit_fabric import append_audit_log
 from core.api_key_service import API_KEY_PREFIX
 from core.auth_opaque import hash_opaque_token as _hash_opaque
 from core.environment import is_production_environment
-from core.password_reset import consume_reset_token, issue_reset_token
+from core.password_reset import PasswordResetError, complete_password_reset, issue_admin_reset
 from core.refresh_tokens import (
     issue_refresh_token,
     load_refresh_token_user_id,
@@ -831,50 +831,66 @@ async def logout_session(
     return {"message": "Session ended"}
 
 
+@router.post("/users/{user_id}/password-reset")
+@limiter.limit("10/minute", key_func=authenticated_rate_limit_key)
+async def issue_password_reset(
+    request: Request,
+    user_id: str,
+    current_user: dict[str, Any] = Depends(require_permission(Permission.access_settings)),
+    session: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Mint a single-use reset link for a user in the caller's organisation.
+
+    The raw link is returned once. Nothing is emailed; SMTP is deferred to 1.2.
+    """
+    org_id = str(current_user.get("org_id") or "")
+    if not org_id:
+        raise HTTPException(status_code=400, detail="Organisation required")
+    try:
+        issued = await issue_admin_reset(
+            session,
+            actor_org_id=org_id,
+            actor=str(current_user.get("email") or current_user.get("sub") or ""),
+            target_user_id=user_id,
+        )
+    except PasswordResetError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    return {
+        "user_id": issued.user_id,
+        "expires_at": issued.expires_at.isoformat(),
+        "ttl_minutes": issued.ttl_minutes,
+        "reset_path": issued.reset_path,
+        "message": (
+            "Share this link once. It expires and will not be shown again. "
+            "Email delivery is not available."
+        ),
+    }
+
+
 @router.post("/forgot-password")
 @limiter.limit("5/minute")
-async def forgot_password(
-    request: Request,
-    body: ForgotPasswordBody,
-    session: AsyncSession = Depends(get_db),
-) -> dict[str, str]:
-    """Request password reset (always returns generic message; logs token in dev when configured)."""
-    email = body.email.strip().lower()
-    row = (
-        await session.execute(
-            text("SELECT id::text FROM users WHERE lower(email) = lower(:email) AND is_active = TRUE"),
-            {"email": email},
+async def forgot_password(request: Request, body: ForgotPasswordBody) -> dict[str, str]:
+    """Tell the caller to contact an administrator.
+
+    SMTP is deferred to 1.2. This route used to mint a token and, when
+    ``CORTEX_DEBUG_RESET_LINK`` was set, log a prefix of it. It no longer
+    creates a token or writes a preview.
+    """
+    _ = (request, body.email)
+    return {
+        "message": (
+            "Password reset email is not available. Contact your organisation administrator."
         )
-    ).scalar_one_or_none()
-    if row:
-        raw = await issue_reset_token(session, str(row))
-        if os.getenv("CORTEX_DEBUG_RESET_LINK", "").lower() in ("1", "true", "yes"):
-            logger.warning("password_reset_debug_token", email=email, token_preview=raw[:12])
-    return {"message": "If an account exists for this email, reset instructions have been recorded."}
+    }
 
 
 @router.post("/reset-password")
 async def reset_password(body: ResetPasswordBody, session: AsyncSession = Depends(get_db)) -> dict[str, str]:
-    """Complete password reset with single-use token."""
-    uid = await consume_reset_token(session, body.token)
-    if uid is None:
-        raise HTTPException(status_code=400, detail="Invalid or expired reset token")
-
-    new_hash = hash_password(body.new_password)
-    await session.execute(
-        text("UPDATE users SET password_hash = :ph, updated_at = NOW() WHERE id = :id"),
-        {"ph": new_hash, "id": uid},
-    )
-    await revoke_all_sessions(session, uid)
-    await append_audit_log(
-        session,
-        event_type="password_reset_completed",
-        entity_type="user",
-        entity_id=uid,
-        org_id=None,
-        actor=uid,
-        payload={"source": "reset_token"},
-    )
+    """Redeem a single-use reset link. Ends every session for that user."""
+    try:
+        await complete_password_reset(session, body.token, body.new_password)
+    except PasswordResetError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     return {"message": "Password updated. Sign in with your new password."}
 
 

@@ -45,6 +45,14 @@ We respond within 48 hours and patch critical issues within 7 days.
 | LLM calls            | `core/llm` multi-provider router (Anthropic, OpenAI, stub); CircuitBreaker on ingest; no document body in audit payloads |
 | Supply chain (CI)    | `pip-audit` and `npm audit` (high severity threshold for npm) on push/PR to `main` |
 
+## Password reset
+
+An organisation administrator issues a single-use reset link from **Settings → Users**, or with `scripts/issue_password_reset.py`. The link expires (default 60 minutes, `CORTEX_PASSWORD_RESET_TTL_MINUTES`, maximum 24 hours). Only a SHA-256 hash of the token is stored. Redeeming the link sets the new password, ends every session for that user, and clears a login lock (`failed_login_attempts` and `locked_until`) so the new password is not refused for the rest of the lock window.
+
+The link uses a URL fragment (`/reset-password#token=...`). The fragment is not sent to the API and is not written in request logs. Do not log the link. `CORTEX_DEBUG_RESET_LINK` is not a delivery channel and does not print a token preview.
+
+There is no email or SMTP delivery in this release. That is deferred to 1.2. `POST /api/v1/auth/forgot-password` does not create a reset token; it tells the caller to contact their organisation administrator.
+
 ## LLM configuration
 
 | Variable | Purpose |

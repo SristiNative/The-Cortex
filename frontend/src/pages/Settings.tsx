@@ -7,6 +7,7 @@ import {
   changePassword,
   getOrganisation,
   inviteOrgUser,
+  issuePasswordReset,
   listOrgUsers,
   updateOrganisation,
 } from "../api/orgUsers";
@@ -184,6 +185,9 @@ function UsersTab() {
   const [role, setRole] = useState("ANALYST");
   const [issuedToken, setIssuedToken] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [resetUrl, setResetUrl] = useState<string | null>(null);
+  const [resetFor, setResetFor] = useState<string | null>(null);
+  const [resetError, setResetError] = useState("");
 
   const usersQuery = useQuery({
     queryKey: ["org-users"],
@@ -211,13 +215,29 @@ function UsersTab() {
     },
   });
 
+  const resetLink = useMutation({
+    mutationFn: (user: { id: string; email: string }) => issuePasswordReset(user.id),
+    onSuccess: (data, user) => {
+      setResetUrl(`${window.location.origin}${data.reset_path}`);
+      setResetFor(user.email);
+      setResetError("");
+      window.requestAnimationFrame(() => document.getElementById("reset-link-result")?.focus());
+    },
+    onError: (err: Error) => {
+      setResetUrl(null);
+      setResetFor(null);
+      setResetError(err.message || "Reset link could not be issued.");
+    },
+  });
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20, maxWidth: 640 }}>
       <div>
         <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Team members</h2>
         <p style={{ margin: "8px 0 0", fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.55 }}>
           Registration creates a new organisation. An invite is the only way a
-          second learner joins this one.
+          second learner joins this one. Password reset links are issued here
+          and shared by hand. Email is not sent.
         </p>
       </div>
 
@@ -244,13 +264,48 @@ function UsersTab() {
                 <div style={{ fontWeight: 600, fontSize: 13 }}>{user.full_name || user.email}</div>
                 <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>{user.email}</div>
               </div>
-              <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--text-secondary)" }}>
-                {user.role}
-              </span>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--text-secondary)" }}>
+                  {user.role}
+                </span>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  aria-label={`Issue reset link for ${user.email}`}
+                  disabled={resetLink.isPending}
+                  onClick={() => resetLink.mutate(user)}
+                >
+                  Reset link
+                </Button>
+              </div>
             </li>
           ))}
         </ul>
       )}
+
+      {resetError ? <p role="alert" style={{ margin: 0, color: "var(--red)", fontSize: 12 }}>{resetError}</p> : null}
+      {resetUrl ? (
+        <div id="reset-link-result" role="status" aria-live="polite" tabIndex={-1}>
+          <p style={{ margin: "0 0 6px", fontSize: 12, color: "var(--text-secondary)" }}>
+            Share this link once with {resetFor}. It expires and works a single time.
+            Email is not sent — SMTP delivery is deferred.
+          </p>
+          <code
+            data-testid="password-reset-link"
+            style={{
+              display: "block",
+              padding: 10,
+              borderRadius: 6,
+              background: "var(--card)",
+              fontSize: 12,
+              wordBreak: "break-all",
+            }}
+          >
+            {resetUrl}
+          </code>
+        </div>
+      ) : null}
 
       <form
         onSubmit={(e) => {

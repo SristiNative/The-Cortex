@@ -51,6 +51,18 @@ function renderSettings(role: string) {
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
       }
+      if (url.includes("/password-reset") && init?.method === "POST") {
+        return new Response(
+          JSON.stringify({
+            user_id: "u1",
+            expires_at: "2026-11-17T21:00:00+00:00",
+            ttl_minutes: 60,
+            reset_path: "/reset-password#token=once",
+            message: "Share this link once.",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
       if (url.includes("/auth/invite") && init?.method === "POST") {
         return new Response(
           JSON.stringify({
@@ -85,5 +97,15 @@ describe("Settings users tab", () => {
     await waitFor(() => {
       expect(screen.getByTestId("invite-token").textContent).toBe("invite-token-once");
     });
+  });
+
+  it("shows an admin reset link once and says email is not sent", async () => {
+    renderSettings("admin");
+    await userEvent.click(screen.getByRole("button", { name: "Users" }));
+    await userEvent.click(screen.getByRole("button", { name: "Issue reset link for admin@example.com" }));
+    await waitFor(() => {
+      expect(screen.getByTestId("password-reset-link").textContent).toContain("/reset-password#token=once");
+    });
+    expect(screen.getByText(/SMTP delivery is deferred/i)).toBeTruthy();
   });
 });
