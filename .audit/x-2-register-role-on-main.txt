@@ -1,0 +1,16 @@
+New tests against unmodified register response and Register.tsx (main at 3e8c423).
+
+pytest tests/test_auth_api.py::test_register_response_includes_admin_role
+1 failed
+KeyError: 'role' at tests/test_auth_api.py (body["role"])
+
+vitest src/pages/Register.adminRole.test.tsx
+1 failed
+expected stored cortex_user.role to be ADMIN, received undefined
+
+playwright e2e/register-admin-role.spec.ts
+1 failed
+Registration and diagnostic skip reached /practices.
+Sidebar accessible name included "E2E Admin Viewer".
+Team, Instructor, Settings, and Scenario studio were absent.
+Admin badge was not found.

@@ -150,24 +150,55 @@ export default function Register() {
       const data = (await response.json()) as {
         access_token: string;
         refresh_token?: string;
-        org_id: string;
+        user?: Record<string, unknown>;
+        org_id?: string;
+        role?: string;
+        is_demo?: boolean;
+        onboarding_complete?: boolean;
+        onboarding_step?: number;
+      };
+      // Same session shape as Login. A missing role fails closed to viewer, so the
+      // org admin would not see Team, Instructor, Settings, or Scenario studio
+      // until they signed out and back in.
+      const mergedUser: Record<string, unknown> = {
+        ...(data.user ?? {}),
+        email: form.email.trim(),
+        name: form.full_name.trim() || form.email.trim(),
+        org_id: data.org_id ?? data.user?.org_id,
+        role: data.role ?? data.user?.role,
+        is_demo: data.is_demo ?? data.user?.is_demo,
+        onboarding_complete:
+          data.onboarding_complete !== undefined
+            ? data.onboarding_complete
+            : (data.user?.onboarding_complete as boolean | undefined) ?? true,
+        onboarding_step:
+          data.onboarding_step ?? (data.user?.onboarding_step as number | undefined) ?? 3,
       };
       localStorage.setItem("cortex_token", data.access_token);
       if (typeof data.refresh_token === "string" && data.refresh_token.length > 0) {
         localStorage.setItem("cortex_refresh_token", data.refresh_token);
+      } else {
+        localStorage.removeItem("cortex_refresh_token");
+      }
+      localStorage.setItem("cortex_user", JSON.stringify(mergedUser));
+      const orgId = (data.org_id ?? data.user?.org_id) as string | undefined;
+      if (typeof orgId === "string") {
+        localStorage.setItem("cortex_company", form.company_name.trim());
+        setStoredOrgId(orgId);
       }
       localStorage.setItem(
-        "cortex_user",
+        "cortex_onboarding",
         JSON.stringify({
-          email: form.email.trim(),
-          name: form.full_name.trim() || form.email.trim(),
-          org_id: data.org_id,
+          complete: Boolean(mergedUser.onboarding_complete),
+          step: Number(mergedUser.onboarding_step ?? 1),
         }),
       );
-      localStorage.setItem("cortex_company", form.company_name.trim());
-      setStoredOrgId(data.org_id);
       localStorage.setItem("cortex_jurisdiction", form.jurisdiction);
-      localStorage.setItem("cortex_demo_mode", "false");
+      if (orgId === "demo-org-001") {
+        localStorage.setItem("cortex_demo_mode", "true");
+      } else {
+        localStorage.setItem("cortex_demo_mode", "false");
+      }
       navigate("/onboarding", { replace: true });
     } catch (error) {
       setBannerError(error instanceof Error ? error.message : "Registration failed.");
