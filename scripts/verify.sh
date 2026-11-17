@@ -475,4 +475,14 @@ else
   skip_gate playwright
 fi
 
+# S-05. Two client addresses through nginx, and a forged X-Forwarded-For that
+# must not open a new login bucket. Needs Docker; the native Postgres path
+# does not, so a machine without Docker records SKIP and still finishes.
+if have_docker; then
+  run_gate proxy-limit bash "$ROOT/scripts/verify_proxy_rate_limits.sh" || true
+else
+  record proxy-limit SKIP 0
+  echo "SKIP  proxy-limit  (docker unavailable)"
+fi
+
 exit 0

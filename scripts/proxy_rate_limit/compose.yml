@@ -1,0 +1,78 @@
+# Throwaway stack for scripts/verify_proxy_rate_limits.sh.
+# nginx.conf is the file the frontend image ships. Two clients sit on a
+# network that is not the trusted proxy range, so their addresses are the
+# attested clients rather than more proxies.
+
+name: cortex-s05-rl
+
+services:
+  api:
+    build:
+      context: ../..
+      dockerfile: scripts/proxy_rate_limit/Dockerfile
+    environment:
+      CORTEX_TRUST_PROXY_HEADERS: "1"
+      FORWARDED_ALLOW_IPS: "172.28.10.0/24"
+    networks:
+      - edge
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')",
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  nginx:
+    image: nginxinc/nginx-unprivileged:1.27-alpine
+    volumes:
+      - ../../frontend/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - edge
+      - clients
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  client-a:
+    image: python:3.12-slim
+    entrypoint: ["sleep", "infinity"]
+    volumes:
+      - ./exercise.py:/exercise.py:ro
+    networks:
+      - clients
+    depends_on:
+      nginx:
+        condition: service_healthy
+
+  client-b:
+    image: python:3.12-slim
+    entrypoint: ["sleep", "infinity"]
+    volumes:
+      - ./exercise.py:/exercise.py:ro
+    networks:
+      - clients
+    depends_on:
+      nginx:
+        condition: service_healthy
+
+networks:
+  edge:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.10.0/24
+  clients:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.20.0/24
