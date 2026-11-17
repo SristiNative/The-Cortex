@@ -125,6 +125,8 @@ Tags reachable from `main`, most recent first:
 
 FastAPI + PostgreSQL (RLS, append-only audit) + a React SPA. Agent output is schema-validated in `core/agents/harness.py` before it touches session state. Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+Login and other sensitive routes are rate-limited inside the API process (in-memory SlowAPI). The limiter is single API process only; a shared Redis or Postgres backend for multi-worker installs is deferred to 1.2. The release stack runs one API process behind nginx.
+
 ## What's in this repository
 
 This tree was forked from a broader compliance platform. Modules such as assessments, findings, posture, and connectors are **demo backdrop from that architecture**, not Community Edition product features. The product surface is the learning loop (scenarios, adversarial stakeholder, grading, debrief). Do not treat inherited screens as supported CE capabilities.

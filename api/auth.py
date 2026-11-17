@@ -17,7 +17,12 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.deps import get_db
-from api.limits import authenticated_rate_limit_key, limiter
+from api.limits import (
+    authenticated_rate_limit_key,
+    limit_login_by_account,
+    limit_login_by_ip,
+    limiter,
+)
 from core.audit_fabric import append_audit_log
 from core.api_key_service import API_KEY_PREFIX
 from core.auth_opaque import hash_opaque_token as _hash_opaque
@@ -348,7 +353,8 @@ async def register(
 
 
 @router.post("/token")
-@limiter.limit("10/minute")
+@limit_login_by_account
+@limit_login_by_ip
 async def login(
     request: Request,
     form_data: OAuth2PasswordRequestForm = Depends(),

@@ -57,4 +57,6 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD curl --fail --silent http://127.0.0.1:8000/health >/dev/null || exit 1
 
-CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Trust proxy headers only from the release edge network (release/compose.yml).
+# Loopback is not enough: nginx connects from that bridge, not from 127.0.0.1.
+CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "172.28.10.0/24"]

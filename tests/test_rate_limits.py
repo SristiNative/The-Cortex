@@ -11,6 +11,7 @@ def _request(
     forwarded_for: str | None = None,
     authorization: str | None = None,
     api_key: str | None = None,
+    client_host: str = "203.0.113.10",
 ) -> Request:
     headers = []
     if forwarded_for is not None:
@@ -25,7 +26,7 @@ def _request(
             "method": "GET",
             "path": "/",
             "headers": headers,
-            "client": ("203.0.113.10", 4321),
+            "client": (client_host, 4321),
             "server": ("testserver", 80),
             "scheme": "http",
             "query_string": b"",
@@ -41,8 +42,37 @@ def test_forwarded_for_is_ignored_by_default(monkeypatch) -> None:
 
 def test_forwarded_for_requires_explicit_trusted_proxy(monkeypatch) -> None:
     monkeypatch.setenv("CORTEX_TRUST_PROXY_HEADERS", "true")
+    monkeypatch.delenv("FORWARDED_ALLOW_IPS", raising=False)
+    # The trusted proxy attests the last hop. A caller-supplied prefix must not
+    # select the bucket (nginx used to append that prefix).
     request = _request(forwarded_for="198.51.100.7, 203.0.113.2")
-    assert client_ip_rate_limit_key(request) == "198.51.100.7"
+    assert client_ip_rate_limit_key(request) == "203.0.113.2"
+
+
+def test_forged_forwarded_prefix_does_not_change_bucket(monkeypatch) -> None:
+    monkeypatch.setenv("CORTEX_TRUST_PROXY_HEADERS", "1")
+    monkeypatch.delenv("FORWARDED_ALLOW_IPS", raising=False)
+    attested = "203.0.113.2"
+    first = client_ip_rate_limit_key(_request(forwarded_for=f"198.51.100.7, {attested}"))
+    forged = client_ip_rate_limit_key(_request(forwarded_for=f"203.0.113.99, {attested}"))
+    assert first == forged == attested
+
+
+def test_trusted_peer_skips_proxy_addresses_from_the_right(monkeypatch) -> None:
+    monkeypatch.setenv("CORTEX_TRUST_PROXY_HEADERS", "1")
+    monkeypatch.setenv("FORWARDED_ALLOW_IPS", "172.28.10.0/24")
+    request = _request(
+        forwarded_for="198.51.100.7, 203.0.113.10, 172.28.10.5",
+        client_host="172.28.10.8",
+    )
+    assert client_ip_rate_limit_key(request) == "203.0.113.10"
+
+
+def test_untrusted_peer_cannot_spoof_forwarded_for(monkeypatch) -> None:
+    monkeypatch.setenv("CORTEX_TRUST_PROXY_HEADERS", "1")
+    monkeypatch.setenv("FORWARDED_ALLOW_IPS", "172.28.10.0/24")
+    request = _request(forwarded_for="198.51.100.7", client_host="203.0.113.10")
+    assert client_ip_rate_limit_key(request) == "203.0.113.10"
 
 
 def test_authenticated_key_is_tenant_and_principal_aware() -> None:

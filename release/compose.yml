@@ -11,6 +11,9 @@ x-api-environment: &api-environment
   OPENAI_API_KEY: ${OPENAI_API_KEY:-}
   OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
   AGENT_MODEL: ${AGENT_MODEL:-gemma4:12b}
+  # nginx overwrites X-Forwarded-For. The API trusts that header only from the edge network.
+  CORTEX_TRUST_PROXY_HEADERS: "1"
+  FORWARDED_ALLOW_IPS: "172.28.10.0/24"
 
 services:
   postgres:
@@ -29,6 +32,8 @@ services:
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped
+    networks:
+      - backend
 
   migrate:
     image: ${ASTRA_API_IMAGE:-ghcr.io/astra-ssj/astra-grc-ce-api:v1.1.0}
@@ -45,6 +50,8 @@ services:
     security_opt:
       - no-new-privileges:true
     restart: "no"
+    networks:
+      - backend
 
   api:
     image: ${ASTRA_API_IMAGE:-ghcr.io/astra-ssj/astra-grc-ce-api:v1.1.0}
@@ -63,6 +70,9 @@ services:
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped
+    networks:
+      - backend
+      - edge
 
   ollama:
     profiles: ["offline-ai"]
@@ -79,6 +89,8 @@ services:
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped
+    networks:
+      - backend
 
   frontend:
     image: ${ASTRA_FRONTEND_IMAGE:-ghcr.io/astra-ssj/astra-grc-ce-frontend:v1.1.0}
@@ -95,9 +107,22 @@ services:
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped
+    networks:
+      - edge
 
 volumes:
   postgres_data:
     name: ${ASTRA_DATA_VOLUME:-astra_grc_ce_postgres_data}
   ollama_data:
     name: ${ASTRA_OLLAMA_VOLUME:-astra_grc_ce_ollama_data}
+
+# edge is the only network uvicorn treats as a trusted proxy (Dockerfile CMD).
+# backend keeps Postgres and Ollama off that list so they cannot spoof the client.
+networks:
+  edge:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.10.0/24
+  backend:
+    driver: bridge
