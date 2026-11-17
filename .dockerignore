@@ -21,3 +21,5 @@ release/dist
 backups
 docs
 tests
+# Inherited Cortex modules. Not part of the Community Edition image.
+legacy

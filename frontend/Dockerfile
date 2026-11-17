@@ -4,6 +4,7 @@ FROM node:20-alpine AS build
 WORKDIR /src
 COPY package.json package-lock.json ./
 RUN npm ci
+# Build context is frontend/. Inherited screens live in /legacy outside this context.
 COPY . .
 RUN npm run build
 

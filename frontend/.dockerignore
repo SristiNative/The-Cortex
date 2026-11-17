@@ -1,4 +1,6 @@
 node_modules
+# Inherited Cortex UI is outside this build context (repository /legacy).
+legacy
 dist
 .env
 .env.*

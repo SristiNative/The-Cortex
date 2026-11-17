@@ -54,6 +54,7 @@ COPY --chown=astra:astra contrib ./contrib
 COPY --chown=astra:astra migrations ./migrations
 COPY --chown=astra:astra scripts/apply_cortex_schema.sh ./scripts/apply_cortex_schema.sh
 COPY --chown=astra:astra init.sql README.md pyproject.toml VERSION ./
+# legacy/ is excluded by .dockerignore and is not a COPY source.
 
 USER 10001:10001
 EXPOSE 8000
