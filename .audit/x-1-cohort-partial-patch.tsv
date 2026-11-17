@@ -1,0 +1,5 @@
+ts	phase	decision	why	evidence	result
+2026-11-17T20:45:37Z	test-first	Add cohort PATCH tests before changing the handler	A new test has to fail on main and pass on this branch	.audit/x1-tests-on-main.txt	3 failed; 500 DATABASE_ERROR; missing bind description or name
+2026-11-17T20:46:20Z	fix	Always bind name, description, and status on cohort PATCH	SQLAlchemy requires every named bind. COALESCE of null keeps the stored column. An empty description still writes. JSON null does not store NULL on these NOT NULL columns	api/instruction.py update_cohort	.audit/x1-tests-on-branch.txt 3 passed
+2026-11-17T20:46:20Z	review	Do not change assignment PATCH	That handler already passes every bind, including due_supplied, so an explicit null due_at still clears. Tenant WHERE clauses stay as they are	api/instruction.py update_assignment	no diff
+2026-11-17T20:53:34Z	verify	Run scripts/verify.sh from main	S-08 harness is on main. Paste the table in the PR	.evidence/20261117T205334Z-10617	pytest 235 passed. Blocking gates pass except Playwright on an unchanged accessibility spec. mypy-report ISSUES, report-only
