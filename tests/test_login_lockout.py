@@ -233,6 +233,74 @@ async def test_known_login_failure_binds_user_org(
 
 
 @pytest.mark.asyncio
+async def test_lockout_audit_reads_org_on_the_writer_connection(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """app.current_org is set on the lockout connection, in the audit transaction.
+
+    set_config(..., true) is per connection and per transaction. Binding the
+    request's get_db session would not satisfy S-07, which checks the session
+    that runs the INSERT. This reads current_setting on that session before
+    append_audit_log can set the GUC itself.
+    """
+    await _db_up()
+    email = f"lock-conn-{uuid.uuid4().hex[:12]}@example.invalid"
+    registered = _register(client, email, LOCK_PASSWORD, "Lockout Connection")
+    org_id = str(registered["org_id"])
+
+    security_session_ids: set[int] = set()
+    real_factory = auth_api.async_session_factory
+
+    class _TrackFactory:
+        def __init__(self) -> None:
+            self._cm = real_factory()
+
+        async def __aenter__(self) -> Any:
+            session = await self._cm.__aenter__()
+            security_session_ids.add(id(session))
+            return session
+
+        async def __aexit__(self, *exc: object) -> None:
+            await self._cm.__aexit__(*exc)
+
+    monkeypatch.setattr(auth_api, "async_session_factory", lambda: _TrackFactory())
+
+    observed: list[tuple[int, str, str]] = []
+    real_append = auth_api.append_audit_log
+
+    async def spy(session: Any, **kwargs: Any) -> str:
+        current = (
+            await session.execute(text("SELECT current_setting('app.current_org', true)"))
+        ).scalar_one()
+        observed.append(
+            (
+                id(session),
+                "" if current is None else str(current),
+                str(kwargs.get("event_type") or kwargs.get("action") or ""),
+            )
+        )
+        return await real_append(session, **kwargs)
+
+    monkeypatch.setattr(auth_api, "append_audit_log", spy)
+
+    for _ in range(auth_api.LOGIN_MAX_ATTEMPTS):
+        failed = _login(client, email, WRONG_PASSWORD)
+        assert failed.status_code == 401, failed.status_code
+
+    login_events = [
+        row for row in observed if row[2] in {"auth.login.failure", "auth.lockout"}
+    ]
+    assert any(row[2] == "auth.login.failure" for row in login_events)
+    assert any(row[2] == "auth.lockout" for row in login_events)
+    assert security_session_ids, "lockout did not open its own connection"
+    for session_id, current_org, _event in login_events:
+        assert session_id in security_session_ids
+        assert current_org == org_id
+    await _purge_email(email)
+
+
+@pytest.mark.asyncio
 async def test_login_succeeds_after_lock_expires_and_audits_success(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
