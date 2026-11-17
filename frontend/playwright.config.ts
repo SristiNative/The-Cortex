@@ -13,6 +13,10 @@ export default defineConfig({
   use: {
     baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000",
     trace: "on-first-retry",
+    // This Playwright has no --video CLI flag. The harness and CI set
+    // PLAYWRIGHT_VIDEO=on so traces (via --trace) and video land in the
+    // evidence / artifact directory. Local runs stay video-off.
+    video: process.env.PLAYWRIGHT_VIDEO === "on" ? "on" : "off",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: process.env.PLAYWRIGHT_SKIP_WEBSERVER

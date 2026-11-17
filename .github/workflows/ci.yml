@@ -241,3 +241,149 @@ jobs:
 
       - name: Exercise release gates
         run: ./scripts/ci-release-gates.sh
+
+  # New specs under frontend/e2e (including later login journeys) are collected
+  # by `npm run test:e2e` (`playwright test`, testDir ./e2e). Do not pin filenames.
+  playwright:
+    name: Frontend — Playwright
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: cortex
+          POSTGRES_PASSWORD: cortex_ci_test
+          POSTGRES_DB: cortex
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cortex -d cortex"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: cortex
+      PGPASSWORD: cortex_ci_test
+      PGDATABASE: cortex
+      DATABASE_URL: postgresql+asyncpg://cortex_app:cortex_ci_test@localhost:5432/cortex
+      PYTHONPATH: "."
+      JWT_SECRET: ci-jwt-secret-key-minimum-32-characters-xx
+      CORTEX_LEGACY_DEMO_PASSWORD: admin
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update -qq && sudo apt-get install -y postgresql-client
+
+      - name: Apply database schema
+        run: bash scripts/apply_cortex_schema.sh
+
+      - name: Verify migration 018 (decommissioned tables dropped)
+        run: |
+          psql -v ON_ERROR_STOP=1 -c "SELECT 1 FROM findings LIMIT 0;"
+          remaining=$(psql -v ON_ERROR_STOP=1 -At -c "SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename IN ('shasta_scan_runs','shasta_cloud_findings','shasta_evidence_control_links','microsoft_sync_runs','microsoft_cloud_findings','control_mappings','evidence','evidence_controls','framework_entities','rel_people','rel_teams','rel_systems','rel_risks','relationship_edges')")
+          test "$remaining" = "0" || { echo "decommissioned tables still present: $remaining"; exit 1; }
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]" -c requirements.lock.txt
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Install Playwright browser
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Start API and UI, run Playwright
+        run: |
+          uvicorn api.main:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/api.log" 2>&1 &
+          api_pid=$!
+          ready=0
+          for _ in $(seq 1 90); do
+            if curl -sf --max-time 2 -o /dev/null http://127.0.0.1:8000/ready; then
+              ready=1
+              break
+            fi
+            if ! kill -0 "$api_pid" 2>/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          if [[ "$ready" -ne 1 ]]; then
+            echo "API did not become ready" >&2
+            if [[ -f "$RUNNER_TEMP/api.log" ]]; then
+              tail -n 80 "$RUNNER_TEMP/api.log" >&2
+            fi
+            exit 1
+          fi
+          npm run dev --prefix frontend -- --host 127.0.0.1 --port 3000 > "$RUNNER_TEMP/ui.log" 2>&1 &
+          ui_pid=$!
+          ready=0
+          for _ in $(seq 1 90); do
+            if curl -sf --max-time 2 -o /dev/null http://127.0.0.1:3000/; then
+              ready=1
+              break
+            fi
+            if ! kill -0 "$ui_pid" 2>/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          if [[ "$ready" -ne 1 ]]; then
+            echo "UI did not become ready" >&2
+            if [[ -f "$RUNNER_TEMP/ui.log" ]]; then
+              tail -n 80 "$RUNNER_TEMP/ui.log" >&2
+            fi
+            exit 1
+          fi
+          cd frontend
+          PLAYWRIGHT_SKIP_WEBSERVER=1 PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 PLAYWRIGHT_VIDEO=on npm run test:e2e -- --trace on
+
+      - name: Upload Playwright traces
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces
+          path: frontend/test-results/
+          if-no-files-found: error
+          retention-days: 14
+
+  mypy:
+    name: Backend — Mypy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]" -c requirements.lock.txt
+
+      # Blocking. --follow-imports=silent keeps this strictness on these three
+      # modules; untyped callees are reported by the step below, not here.
+      - name: Mypy strict (blocking) — security, tenant, audit fabric
+        run: mypy --strict --follow-imports=silent core/security.py core/tenant.py core/audit_fabric.py
+
+      - name: Mypy report-only — api, core, db
+        continue-on-error: true
+        run: mypy api core db --exclude '(^|/)core/(security|tenant|audit_fabric)\.py$'

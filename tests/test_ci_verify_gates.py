@@ -90,7 +90,12 @@ def test_ci_playwright_job_runs_the_suite_and_uploads_traces() -> None:
 
     assert e2e_script == "playwright test"
     assert "name: Frontend — Playwright" in text
-    assert "npm run test:e2e -- --trace on --video on" in text
+    # Installed Playwright accepts --trace and not --video. Video is config,
+    # switched on with PLAYWRIGHT_VIDEO so the flag cannot be a no-op.
+    assert "PLAYWRIGHT_VIDEO=on npm run test:e2e -- --trace on" in text
+    assert 'video: process.env.PLAYWRIGHT_VIDEO === "on" ? "on" : "off"' in (
+        ROOT / "frontend" / "playwright.config.ts"
+    ).read_text(encoding="utf-8")
     assert "actions/upload-artifact@v7" in text
     assert "frontend/test-results/" in text
     assert "if: always()" in text
@@ -120,7 +125,7 @@ def test_verify_script_runs_the_full_harness() -> None:
         "smoke_happy_path.sh",
         "playwright test",
         "--trace on",
-        "--video on",
+        "PLAYWRIGHT_VIDEO=on",
         ".evidence",
         "127.0.0.1",
         "initdb",
