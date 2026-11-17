@@ -1,9 +1,9 @@
 """Partial cohort updates must change only the fields the client sent.
 
-The UPDATE names every column bind. Omitting one used to raise
-InvalidRequestError (500 DATABASE_ERROR) before COALESCE could keep the
-stored value. Cross-tenant patches stay 404 (unknown id in the caller's
-org) or 403 (explicit other org_id).
+An omitted key stays as stored. An explicit null description clears that
+NOT NULL column to an empty string. An explicit null name or status is
+422. Cross-tenant patches stay 404 (unknown id in the caller's org) or
+403 (explicit other org_id).
 """
 
 from __future__ import annotations
@@ -102,8 +102,6 @@ def test_description_only_cohort_patch_keeps_name(
     assert body["description"] == "only-desc"
     assert body["status"] == "active"
 
-    # Explicit empty string is the supported clear. JSON null is not a stored
-    # NULL: description is NOT NULL, and COALESCE keeps the current value.
     cleared = client.patch(
         f"/api/v1/instruction/cohorts/{cohort_id}",
         headers=headers,
@@ -113,14 +111,69 @@ def test_description_only_cohort_patch_keeps_name(
     assert cleared.json()["description"] == ""
     assert cleared.json()["name"] == "c1"
 
-    kept = client.patch(
+
+def test_explicit_null_description_clears_the_field(
+    client: TestClient, postgres_reachable: bool
+) -> None:
+    if not postgres_reachable:
+        pytest.skip("database not reachable")
+    headers, _org_id = _register(client, "null-desc")
+    created = _create_cohort(client, headers)
+    cohort_id = created["id"]
+
+    cleared = client.patch(
         f"/api/v1/instruction/cohorts/{cohort_id}",
         headers=headers,
         json={"description": None},
     )
-    assert kept.status_code == 200, kept.text
-    assert kept.json()["description"] == ""
-    assert kept.json()["name"] == "c1"
+    assert cleared.status_code == 200, cleared.text
+    body = cleared.json()
+    assert body["description"] == ""
+    assert body["name"] == "c1"
+    assert body["status"] == "active"
+
+    # A full body with an explicit null still clears, and still applies the
+    # other fields that were sent.
+    renamed = client.patch(
+        f"/api/v1/instruction/cohorts/{cohort_id}",
+        headers=headers,
+        json={"name": "renamed", "description": None, "status": "active"},
+    )
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["description"] == ""
+    assert renamed.json()["name"] == "renamed"
+    assert renamed.json()["status"] == "active"
+
+
+def test_explicit_null_name_returns_422(
+    client: TestClient, postgres_reachable: bool
+) -> None:
+    if not postgres_reachable:
+        pytest.skip("database not reachable")
+    headers, _org_id = _register(client, "null-name")
+    created = _create_cohort(client, headers)
+    cohort_id = created["id"]
+
+    rejected = client.patch(
+        f"/api/v1/instruction/cohorts/{cohort_id}",
+        headers=headers,
+        json={"name": None},
+    )
+    assert rejected.status_code == 422, rejected.text
+
+    rejected_status = client.patch(
+        f"/api/v1/instruction/cohorts/{cohort_id}",
+        headers=headers,
+        json={"status": None},
+    )
+    assert rejected_status.status_code == 422, rejected_status.text
+
+    listed = client.get("/api/v1/instruction/cohorts", headers=headers)
+    assert listed.status_code == 200, listed.text
+    match = next(row for row in listed.json() if row["id"] == cohort_id)
+    assert match["name"] == "c1"
+    assert match["description"] == "d"
+    assert match["status"] == "active"
 
 
 def test_cross_org_cohort_patch_stays_not_found_or_forbidden(
