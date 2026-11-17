@@ -287,6 +287,9 @@ async def append_audit_log(
         text("SELECT pg_advisory_xact_lock(:k)"),
         {"k": _AUDIT_CHAIN_LOCK_KEY},
     )
+    # The override is a real predecessor. The loaded tail is absent for the first
+    # event in a tenant chain, and compute_entry_hash accepts that empty tail.
+    prev_hash: str | None
     if prev_hash_override:
         prev_hash = prev_hash_override
     else:

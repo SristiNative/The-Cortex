@@ -5,10 +5,33 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 10
+    # Major upgrades (pypdf 6→7, python-dateutil 2→4, and any other semver
+    # major) need a deliberate PR. Bundling them into the weekly minor/patch
+    # group is what made a single pip PR unresolvable: botocore requires
+    # python-dateutil<3, so dateutil 2→4 cannot land beside a botocore bump.
+    # This ignore is version-update only; security updates are not suppressed.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
-      python-dependencies:
+      # [project.dependencies] and other production requirements.
+      python-runtime:
+        dependency-type: production
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
+      # [project.optional-dependencies] (the dev extra) and other
+      # non-production requirements. Split from runtime so a pytest/ruff
+      # bump cannot block a runtime security patch.
+      python-dev:
+        dependency-type: development
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
 
   - package-ecosystem: npm
     directory: "/frontend"

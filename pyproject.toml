@@ -22,7 +22,9 @@ dependencies = [
     "uvicorn[standard]>=0.54.0",
     "sqlalchemy[asyncio]>=2.1.5",
     "asyncpg",
-    "pypdf>=6.21.2",
+    # CVE-2026-119203/119204/119205 need 6.21.4; the other 6.21.2 advisories
+    # are fixed in 6.21.3. <7 keeps the 6→7 major on its own deliberate PR.
+    "pypdf>=6.21.4,<7",
     "python-docx>=1.2.0",
     "python-multipart>=0.0.32",
     "PyJWT>=2.15.1",
@@ -32,6 +34,9 @@ dependencies = [
     "filelock>=4.2.4",
     "future>=1.0.0",
     "idna>=3.20",  # GHSA-jjg7-2v4v-x38h — DoS via crafted domain in idna.encode
+    # CVE-2026-126360. Transitive via anthropic and fastapi; the floor stops
+    # a later compile from floating back under the fix.
+    "opentelemetry-api>=1.45.2",
     "marshmallow>=4.3.1",
     "slowapi>=0.1.10",
     "anthropic>=1.16.0",
@@ -49,7 +54,6 @@ dev = [
     "ruff>=0.17.1",
     "mypy>=2.4.0",
     "bandit[toml]>=1.9.4",
-    "moto>=5.2.4",
 ]
 
 [tool.pytest.ini_options]
