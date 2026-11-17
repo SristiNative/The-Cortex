@@ -27,7 +27,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "triage_correct",
+              "id": "ch_cd2090258ec8c1dcf29a",
               "label": "Revoke the token, preserve logs, identify last use, and open an incident assessment",
               "consequence": "The decision remains evidenced, bounded, and owned.",
               "is_correct": true,
@@ -119,7 +119,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "ownership_correct",
+              "id": "ch_f3bb92fc9914bc0da404",
               "label": "Name one accountable owner, document contributing responsibilities, and escalate the control-design gap",
               "consequence": "The decision remains evidenced, bounded, and owned.",
               "is_correct": true,
@@ -211,7 +211,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "closure_correct",
+              "id": "ch_f9c7cf855969a6b7767f",
               "label": "Retain revocation logs, test for similar orphan tokens, update lifecycle controls, and verify effectiveness",
               "consequence": "The decision remains evidenced, bounded, and owned.",
               "is_correct": true,
@@ -328,7 +328,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "use_classification_correct",
+              "id": "ch_2e454a0fea0b3215e903",
               "label": "Document intended use, affected people, decision influence, data, and human authority before assigning risk",
               "consequence": "The decision remains evidenced, bounded, and owned.",
               "is_correct": true,
@@ -420,7 +420,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "control_applicability_correct",
+              "id": "ch_e6c9b520cf64eac94236",
               "label": "Keep impact and bias controls applicable because ranking shapes attention, then test oversight effectiveness",
               "consequence": "The decision remains evidenced, bounded, and owned.",
               "is_correct": true,
@@ -512,7 +512,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "confidence_escalation_correct",
+              "id": "ch_b8f5c537c468d3b4cf57",
               "label": "Route to human governance review, state the uncertainty, and limit deployment until evidence supports the decision",
               "consequence": "The decision remains evidenced, bounded, and owned.",
               "is_correct": true,
@@ -823,7 +823,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "population_correct",
+              "id": "ch_c5240ef1fce876036a68",
               "label": "Reconcile the expected population from the control frequency, systems, and period before sampling",
               "consequence": "The decision remains evidenced, bounded, and owned.",
               "is_correct": true,
@@ -915,7 +915,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "selection_correct",
+              "id": "ch_413163d926a1d4ef26ab",
               "label": "Stratify by risk and period, select reproducibly, and retain the population and selection rationale",
               "consequence": "The decision remains evidenced, bounded, and owned.",
               "is_correct": true,
@@ -1007,7 +1007,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "exception_correct",
+              "id": "ch_89f382c9d7eab3b15930",
               "label": "Record exceptions, expand testing based on risk, and avoid treating recollection as approval evidence",
               "consequence": "The decision remains evidenced, bounded, and owned.",
               "is_correct": true,
@@ -1570,7 +1570,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "criteria_correct",
+              "id": "ch_2f455aca214fb819503b",
               "label": "Assess every available materiality criterion, document unknowns, and provisionally classify with a rapid reassessment point",
               "consequence": "The decision remains evidenced, bounded, and owned.",
               "is_correct": true,
@@ -1662,7 +1662,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "initial_report_correct",
+              "id": "ch_b907f34763432bd84b90",
               "label": "Submit the timely initial report with verified facts, explicit unknowns, and owned follow-up actions",
               "consequence": "The decision remains evidenced, bounded, and owned.",
               "is_correct": true,
@@ -1754,7 +1754,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "report_lifecycle_correct",
+              "id": "ch_18ff458287dc7e4c0fc0",
               "label": "Reconcile sources, preserve both records, update the authority with material changes, and reserve final conclusions for verified root cause",
               "consequence": "The decision remains evidenced, bounded, and owned.",
               "is_correct": true,
@@ -2138,7 +2138,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "impact_assessment_correct",
+              "id": "ch_f37e98c1880c51af1e22",
               "label": "Declare a provisional high-severity incident, record impact and assumptions, and appoint an incident lead",
               "consequence": "The decision remains evidenced, bounded, and owned.",
               "is_correct": true,
@@ -2230,7 +2230,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "clock_and_evidence_correct",
+              "id": "ch_faf786b33579cd18ed4f",
               "label": "Record both timestamps with sources, preserve logs, and ask legal to determine which clock applies",
               "consequence": "The decision remains evidenced, bounded, and owned.",
               "is_correct": true,
@@ -2322,7 +2322,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "severity_reassessment_correct",
+              "id": "ch_c04d5f2dce4134f57f37",
               "label": "Keep the incident major, escalate regulatory assessment, and document why restoration does not erase impact",
               "consequence": "The decision remains evidenced, bounded, and owned.",
               "is_correct": true,
@@ -2439,7 +2439,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "containment_correct",
+              "id": "ch_693fe5a78e4974480d6c",
               "label": "Record the disablement as correction, preserve the sample, and open root-cause work",
               "consequence": "The decision remains evidenced, bounded, and owned.",
               "is_correct": true,
@@ -2531,7 +2531,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "root_cause_correct",
+              "id": "ch_28d6772d0382834242f6",
               "label": "Trace the failure to inconsistent feed design and missing exception monitoring, supported by process evidence",
               "consequence": "The decision remains evidenced, bounded, and owned.",
               "is_correct": true,
@@ -2623,7 +2623,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "effectiveness_correct",
+              "id": "ch_80fc18d55b30fa7f0f04",
               "label": "Test all termination feeds, sample new leavers over two cycles, and define zero unexplained active accounts as the criterion",
               "consequence": "The decision remains evidenced, bounded, and owned.",
               "is_correct": true,
@@ -3009,7 +3009,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "decision_basis_correct",
+              "id": "ch_808c30b1a7db0d4ec9ea",
               "label": "Document threat, exposure, residual likelihood and impact, alternatives, and current compensating controls",
               "consequence": "The decision remains evidenced, bounded, and owned.",
               "is_correct": true,
@@ -3101,7 +3101,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "authority_correct",
+              "id": "ch_6b6e1ea448d9b8ea1da6",
               "label": "Send the evidenced recommendation to the executive committee and record the product director as accountable owner, not approver",
               "consequence": "The decision remains evidenced, bounded, and owned.",
               "is_correct": true,
@@ -3193,7 +3193,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "conditions_correct",
+              "id": "ch_23ab31217755c235a8f4",
               "label": "Set an expiry, named conditions, monitoring evidence, and reopen triggers for exposure or control change",
               "consequence": "The decision remains evidenced, bounded, and owned.",
               "is_correct": true,
@@ -3310,7 +3310,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "fact_test_correct",
+              "id": "ch_ee7ef6ae8f1316366f95",
               "label": "Map the scripts and integrations to development activities and reopen applicability with asset and risk evidence",
               "consequence": "The decision remains evidenced, bounded, and owned.",
               "is_correct": true,
@@ -3402,7 +3402,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "supplier_test_correct",
+              "id": "ch_e65f496dd0af1b860ca7",
               "label": "Reverse the exclusion and describe supplier-operated implementation plus retained oversight",
               "consequence": "The decision remains evidenced, bounded, and owned.",
               "is_correct": true,
@@ -3494,7 +3494,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "approval_record_correct",
+              "id": "ch_69db9d7559d55a1a3ce5",
               "label": "Escalate the reasoned decision to authorized ISMS governance and record dissent, evidence, and review date",
               "consequence": "The decision remains evidenced, bounded, and owned.",
               "is_correct": true,
@@ -3611,7 +3611,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "scope_correct",
+              "id": "ch_f8922cbe50ad31454014",
               "label": "Map data, access, subcontractors, criticality, and jurisdictions before deciding evidence needs",
               "consequence": "The decision remains evidenced, bounded, and owned.",
               "is_correct": true,
@@ -3703,7 +3703,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "assurance_correct",
+              "id": "ch_77be572416caeace1af1",
               "label": "Record the exclusion, obtain relevant subcontractor assurance or compensating evidence, and reassess residual risk",
               "consequence": "The decision remains evidenced, bounded, and owned.",
               "is_correct": true,
@@ -3795,7 +3795,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "conditions_correct",
+              "id": "ch_23ab31217755c235a8f4",
               "label": "Assign an authorized risk owner, add deletion evidence and audit rights to the contract, and set monitoring dates",
               "consequence": "The decision remains evidenced, bounded, and owned.",
               "is_correct": true,

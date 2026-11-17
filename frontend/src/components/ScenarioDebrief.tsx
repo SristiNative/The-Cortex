@@ -166,6 +166,19 @@ function DecisionCard({ decision }: { decision: DebriefDecision }) {
         ) : null}
       </dl>
 
+      {decision.options && decision.options.length > 0 ? (
+        <div style={{ marginTop: 12 }}>
+          <p style={{ ...eyebrow, fontSize: 10, margin: "0 0 6px" }}>Options in the order you saw them</p>
+          <ol style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 4 }}>
+            {decision.options.map((option) => (
+              <li key={option.id} style={{ fontSize: 12, color: "var(--text-secondary)" }}>
+                {option.label}
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
+
       {decision.learner_rationale ? (
         <p style={{ margin: "12px 0 0", fontSize: 12, lineHeight: 1.55, color: "var(--text-secondary)" }}>
           <strong style={{ color: "var(--text)" }}>Your rationale: </strong>

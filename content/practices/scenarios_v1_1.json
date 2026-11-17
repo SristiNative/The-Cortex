@@ -28,7 +28,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "triage_correct",
+              "id": "ch_cd2090258ec8c1dcf29a",
               "label": "Revoke the token, preserve logs, identify last use, and open an incident assessment",
               "consequence": "The decision remains evidenced, bounded, and owned. The selected action “Revoke the token, preserve logs, identify last use, and open an incident assessment” changes ownership, retained evidence, and residual risk at triage.",
               "is_correct": true,
@@ -166,7 +166,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "ownership_correct",
+              "id": "ch_f3bb92fc9914bc0da404",
               "label": "Name one accountable owner, document contributing responsibilities, and escalate the control-design gap",
               "consequence": "The decision remains evidenced, bounded, and owned. The selected action “Name one accountable owner, document contributing responsibilities, and escalate the control-design gap” changes ownership, retained evidence, and residual risk at ownership.",
               "is_correct": true,
@@ -282,7 +282,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "closure_correct",
+              "id": "ch_f9c7cf855969a6b7767f",
               "label": "Retain revocation logs, test for similar orphan tokens, update lifecycle controls, and verify effectiveness",
               "consequence": "The decision remains evidenced, bounded, and owned. The selected action “Retain revocation logs, test for similar orphan tokens, update lifecycle controls, and verify effectiveness” changes ownership, retained evidence, and residual risk at closure.",
               "is_correct": true,
@@ -413,7 +413,7 @@
         "reviewed_by": "Astra Curriculum Review Board",
         "reviewed_at": "2026-10-25T14:00:00Z"
       },
-      "content_hash": "c282dfa0b5d514de4341b0103d33a44b3ea3f26bddb0ff73226d577e1a7732e8"
+      "content_hash": "9884aedb8132f73926624190e8622abe77152091a404d3d720faa14edc253b91"
     },
     {
       "practice_id": "ai-control-applicability-escalation",
@@ -439,7 +439,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "use_classification_correct",
+              "id": "ch_2e454a0fea0b3215e903",
               "label": "Document intended use, affected people, decision influence, data, and human authority before assigning risk",
               "consequence": "The decision remains evidenced, bounded, and owned. The selected action “Document intended use, affected people, decision influence, data, and human authority before assigning risk” changes ownership, retained evidence, and residual risk at use_classification.",
               "is_correct": true,
@@ -555,7 +555,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "control_applicability_correct",
+              "id": "ch_e6c9b520cf64eac94236",
               "label": "Keep impact and bias controls applicable because ranking shapes attention, then test oversight effectiveness",
               "consequence": "The decision remains evidenced, bounded, and owned. The selected action “Keep impact and bias controls applicable because ranking shapes attention, then test oversight effectiveness” changes ownership, retained evidence, and residual risk at control_applicability.",
               "is_correct": true,
@@ -671,7 +671,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "confidence_escalation_correct",
+              "id": "ch_b8f5c537c468d3b4cf57",
               "label": "Route to human governance review, state the uncertainty, and limit deployment until evidence supports the decision",
               "consequence": "The decision remains evidenced, bounded, and owned. The selected action “Route to human governance review, state the uncertainty, and limit deployment until evidence supports the decision” changes ownership, retained evidence, and residual risk at confidence_escalation.",
               "is_correct": true,
@@ -787,7 +787,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "synthesis_4_controlled",
+              "id": "ch_c436f80d62800907d906",
               "label": "Document and execute the evidenced response for synthesise the evidence and justify closure for escalate low-confidence and consequential applicability decisions",
               "consequence": "The decision to “Document and execute the evidenced response for synthesise the evidence and justify closure for escalate low-confidence and consequential applicability decisions” changes the evidence trail, accountable owner, and residual risk for this specific synthesis 4 decision. The selected action “Document and execute the evidenced response for synthesise the evidence and justify closure for escalate low-confidence and consequential applicability decisions” changes ownership, retained evidence, and residual risk at synthesis_4.",
               "is_correct": true,
@@ -922,7 +922,7 @@
         "reviewed_by": "Astra Curriculum Review Board",
         "reviewed_at": "2026-10-25T14:00:00Z"
       },
-      "content_hash": "2b94d0a82a1cfc2da1e0a0848026c4826f609ec1d00fc8ca3069cabd6cd9c095"
+      "content_hash": "06007063d008a250b716cd8d655f4512857de2dda1e77602c3dd2b9ffa7d264c"
     },
     {
       "practice_id": "asset-classification-breach",
@@ -1186,7 +1186,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "synthesis_3_controlled",
+              "id": "ch_5bc4aadeb53813e85982",
               "label": "Document and execute the evidenced response for synthesise the evidence and justify closure for disclose the issue honestly during audit",
               "consequence": "The decision to “Document and execute the evidenced response for synthesise the evidence and justify closure for disclose the issue honestly during audit” changes the evidence trail, accountable owner, and residual risk for this specific synthesis 3 decision. The selected action “Document and execute the evidenced response for synthesise the evidence and justify closure for disclose the issue honestly during audit” changes ownership, retained evidence, and residual risk at synthesis_3.",
               "is_correct": true,
@@ -1321,7 +1321,7 @@
         "reviewed_by": "Astra Curriculum Review Board",
         "reviewed_at": "2026-10-25T14:00:00Z"
       },
-      "content_hash": "85082a452aaa427a017f61ac86a7a4300353f142ade36e20062b660fabcd9713"
+      "content_hash": "1a6a97ba03ea1d1e4953012aaf56049b2711bab960cdc1cf1c313ca371db2219"
     },
     {
       "practice_id": "audit-sampling-evidence-sufficiency",
@@ -1347,7 +1347,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "population_correct",
+              "id": "ch_c5240ef1fce876036a68",
               "label": "Reconcile the expected population from the control frequency, systems, and period before sampling",
               "consequence": "The decision remains evidenced, bounded, and owned. The selected action “Reconcile the expected population from the control frequency, systems, and period before sampling” changes ownership, retained evidence, and residual risk at population.",
               "is_correct": true,
@@ -1485,7 +1485,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "selection_correct",
+              "id": "ch_413163d926a1d4ef26ab",
               "label": "Stratify by risk and period, select reproducibly, and retain the population and selection rationale",
               "consequence": "The decision remains evidenced, bounded, and owned. The selected action “Stratify by risk and period, select reproducibly, and retain the population and selection rationale” changes ownership, retained evidence, and residual risk at selection.",
               "is_correct": true,
@@ -1601,7 +1601,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "exception_correct",
+              "id": "ch_89f382c9d7eab3b15930",
               "label": "Record exceptions, expand testing based on risk, and avoid treating recollection as approval evidence",
               "consequence": "The decision remains evidenced, bounded, and owned. The selected action “Record exceptions, expand testing based on risk, and avoid treating recollection as approval evidence” changes ownership, retained evidence, and residual risk at exception.",
               "is_correct": true,
@@ -1732,7 +1732,7 @@
         "reviewed_by": "Astra Curriculum Review Board",
         "reviewed_at": "2026-10-25T14:00:00Z"
       },
-      "content_hash": "9c758e20a79ea759462a6c353197436fcf705c5a6ede10f1eef40505dcfa0597"
+      "content_hash": "ed9ee7b3bc775180f7687d96ff36e5eb8d0ba2a2c6ecfe438d1459fb23d5104c"
     },
     {
       "practice_id": "change-management-failure",
@@ -1988,7 +1988,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "synthesis_3_controlled",
+              "id": "ch_5bc4aadeb53813e85982",
               "label": "Document and execute the evidenced response for synthesise the evidence and justify closure for raise a proportionate nonconformity",
               "consequence": "The decision to “Document and execute the evidenced response for synthesise the evidence and justify closure for raise a proportionate nonconformity” changes the evidence trail, accountable owner, and residual risk for this specific synthesis 3 decision. The selected action “Document and execute the evidenced response for synthesise the evidence and justify closure for raise a proportionate nonconformity” changes ownership, retained evidence, and residual risk at synthesis_3.",
               "is_correct": true,
@@ -2123,7 +2123,7 @@
         "reviewed_by": "Astra Curriculum Review Board",
         "reviewed_at": "2026-10-25T14:00:00Z"
       },
-      "content_hash": "c3afe10315f34d55f69ba4ee33731f946f8ebd24f3c5406433f225ce31c3a5e2"
+      "content_hash": "4e80eaf5b3e0d201cb33965af6185cc98146e4cb8d6258c93085917ddaf52bbf"
     },
     {
       "practice_id": "cloud-access-onboarding",
@@ -2531,7 +2531,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "criteria_correct",
+              "id": "ch_2f455aca214fb819503b",
               "label": "Assess every available materiality criterion, document unknowns, and provisionally classify with a rapid reassessment point",
               "consequence": "The decision remains evidenced, bounded, and owned. The selected action “Assess every available materiality criterion, document unknowns, and provisionally classify with a rapid reassessment point” changes ownership, retained evidence, and residual risk at criteria.",
               "is_correct": true,
@@ -2647,7 +2647,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "initial_report_correct",
+              "id": "ch_b907f34763432bd84b90",
               "label": "Submit the timely initial report with verified facts, explicit unknowns, and owned follow-up actions",
               "consequence": "The decision remains evidenced, bounded, and owned. The selected action “Submit the timely initial report with verified facts, explicit unknowns, and owned follow-up actions” changes ownership, retained evidence, and residual risk at initial_report.",
               "is_correct": true,
@@ -2763,7 +2763,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "report_lifecycle_correct",
+              "id": "ch_18ff458287dc7e4c0fc0",
               "label": "Reconcile sources, preserve both records, update the authority with material changes, and reserve final conclusions for verified root cause",
               "consequence": "The decision remains evidenced, bounded, and owned. The selected action “Reconcile sources, preserve both records, update the authority with material changes, and reserve final conclusions for verified root cause” changes ownership, retained evidence, and residual risk at report_lifecycle.",
               "is_correct": true,
@@ -2879,7 +2879,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "synthesis_4_controlled",
+              "id": "ch_c436f80d62800907d906",
               "label": "Document and execute the evidenced response for synthesise the evidence and justify closure for manage initial, intermediate, and final reporting as facts evolve",
               "consequence": "The decision to “Document and execute the evidenced response for synthesise the evidence and justify closure for manage initial, intermediate, and final reporting as facts evolve” changes the evidence trail, accountable owner, and residual risk for this specific synthesis 4 decision. The selected action “Document and execute the evidenced response for synthesise the evidence and justify closure for manage initial, intermediate, and final reporting as facts evolve” changes ownership, retained evidence, and residual risk at synthesis_4.",
               "is_correct": true,
@@ -3014,7 +3014,7 @@
         "reviewed_by": "Astra Curriculum Review Board",
         "reviewed_at": "2026-10-25T14:00:00Z"
       },
-      "content_hash": "63009ce5296c16ac5271e49afd62df3a0947bc61038f3e4ecf34d884ec1ab38f"
+      "content_hash": "41def72ed4bd9dfb00fb2282a496cfcf5b3eeceeec2420deb985b37d77091562"
     },
     {
       "practice_id": "evidence-freshness-check",
@@ -3441,7 +3441,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "impact_assessment_correct",
+              "id": "ch_f37e98c1880c51af1e22",
               "label": "Declare a provisional high-severity incident, record impact and assumptions, and appoint an incident lead",
               "consequence": "The decision remains evidenced, bounded, and owned. The selected action “Declare a provisional high-severity incident, record impact and assumptions, and appoint an incident lead” changes ownership, retained evidence, and residual risk at impact_assessment.",
               "is_correct": true,
@@ -3579,7 +3579,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "clock_and_evidence_correct",
+              "id": "ch_faf786b33579cd18ed4f",
               "label": "Record both timestamps with sources, preserve logs, and ask legal to determine which clock applies",
               "consequence": "The decision remains evidenced, bounded, and owned. The selected action “Record both timestamps with sources, preserve logs, and ask legal to determine which clock applies” changes ownership, retained evidence, and residual risk at clock_and_evidence.",
               "is_correct": true,
@@ -3695,7 +3695,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "severity_reassessment_correct",
+              "id": "ch_c04d5f2dce4134f57f37",
               "label": "Keep the incident major, escalate regulatory assessment, and document why restoration does not erase impact",
               "consequence": "The decision remains evidenced, bounded, and owned. The selected action “Keep the incident major, escalate regulatory assessment, and document why restoration does not erase impact” changes ownership, retained evidence, and residual risk at severity_reassessment.",
               "is_correct": true,
@@ -3826,7 +3826,7 @@
         "reviewed_by": "Astra Curriculum Review Board",
         "reviewed_at": "2026-10-25T14:00:00Z"
       },
-      "content_hash": "1286c756353d7d885a7cada4786c5aae4e20f7cfc26dd102ec2f6b4a5b8c363d"
+      "content_hash": "97ebdc8ed5df902252188a846594758f6632e0c7f8ccf5e5ce91f5b910becff0"
     },
     {
       "practice_id": "nonconformity-root-cause-and-corrective-action",
@@ -3852,7 +3852,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "containment_correct",
+              "id": "ch_693fe5a78e4974480d6c",
               "label": "Record the disablement as correction, preserve the sample, and open root-cause work",
               "consequence": "The decision remains evidenced, bounded, and owned. The selected action “Record the disablement as correction, preserve the sample, and open root-cause work” changes ownership, retained evidence, and residual risk at containment.",
               "is_correct": true,
@@ -3990,7 +3990,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "root_cause_correct",
+              "id": "ch_28d6772d0382834242f6",
               "label": "Trace the failure to inconsistent feed design and missing exception monitoring, supported by process evidence",
               "consequence": "The decision remains evidenced, bounded, and owned. The selected action “Trace the failure to inconsistent feed design and missing exception monitoring, supported by process evidence” changes ownership, retained evidence, and residual risk at root_cause.",
               "is_correct": true,
@@ -4106,7 +4106,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "effectiveness_correct",
+              "id": "ch_80fc18d55b30fa7f0f04",
               "label": "Test all termination feeds, sample new leavers over two cycles, and define zero unexplained active accounts as the criterion",
               "consequence": "The decision remains evidenced, bounded, and owned. The selected action “Test all termination feeds, sample new leavers over two cycles, and define zero unexplained active accounts as the criterion” changes ownership, retained evidence, and residual risk at effectiveness.",
               "is_correct": true,
@@ -4237,7 +4237,7 @@
         "reviewed_by": "Astra Curriculum Review Board",
         "reviewed_at": "2026-10-25T14:00:00Z"
       },
-      "content_hash": "f86259ab924a2602c58752ab86e6b41a3bfee43edb785996176657c115d10e11"
+      "content_hash": "7e1da4d0bcc9d6bc13dcf179cbea095e369b101fdb4d04287e5354b9b8b4562c"
     },
     {
       "practice_id": "ransomware-group-response",
@@ -4618,7 +4618,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "synthesis_4_controlled",
+              "id": "ch_c436f80d62800907d906",
               "label": "Document and execute the evidenced response for synthesise the evidence and justify closure for stage accurate executive and regulatory communication",
               "consequence": "The decision to “Document and execute the evidenced response for synthesise the evidence and justify closure for stage accurate executive and regulatory communication” changes the evidence trail, accountable owner, and residual risk for this specific synthesis 4 decision. The selected action “Document and execute the evidenced response for synthesise the evidence and justify closure for stage accurate executive and regulatory communication” changes ownership, retained evidence, and residual risk at synthesis_4.",
               "is_correct": true,
@@ -4753,7 +4753,7 @@
         "reviewed_by": "Astra Curriculum Review Board",
         "reviewed_at": "2026-10-25T14:00:00Z"
       },
-      "content_hash": "d4a69d9014a9effb264484bdd75b647232a72a72067a9afc44ff6391631a3472"
+      "content_hash": "d57ffb4e8e4247ddcf516b4636cee38b92d19db11d64ea03b3879c3b0e8894ab"
     },
     {
       "practice_id": "risk-acceptance-memo",
@@ -4779,7 +4779,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "decision_basis_correct",
+              "id": "ch_808c30b1a7db0d4ec9ea",
               "label": "Document threat, exposure, residual likelihood and impact, alternatives, and current compensating controls",
               "consequence": "The decision remains evidenced, bounded, and owned. The selected action “Document threat, exposure, residual likelihood and impact, alternatives, and current compensating controls” changes ownership, retained evidence, and residual risk at decision_basis.",
               "is_correct": true,
@@ -4895,7 +4895,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "authority_correct",
+              "id": "ch_6b6e1ea448d9b8ea1da6",
               "label": "Send the evidenced recommendation to the executive committee and record the product director as accountable owner, not approver",
               "consequence": "The decision remains evidenced, bounded, and owned. The selected action “Send the evidenced recommendation to the executive committee and record the product director as accountable owner, not approver” changes ownership, retained evidence, and residual risk at authority.",
               "is_correct": true,
@@ -5011,7 +5011,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "conditions_correct",
+              "id": "ch_23ab31217755c235a8f4",
               "label": "Set an expiry, named conditions, monitoring evidence, and reopen triggers for exposure or control change",
               "consequence": "The decision remains evidenced, bounded, and owned. The selected action “Set an expiry, named conditions, monitoring evidence, and reopen triggers for exposure or control change” changes ownership, retained evidence, and residual risk at conditions.",
               "is_correct": true,
@@ -5127,7 +5127,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "synthesis_4_controlled",
+              "id": "ch_c436f80d62800907d906",
               "label": "Document and execute the evidenced response for synthesise the evidence and justify closure for require conditions, expiry, and reopen triggers",
               "consequence": "The decision to “Document and execute the evidenced response for synthesise the evidence and justify closure for require conditions, expiry, and reopen triggers” changes the evidence trail, accountable owner, and residual risk for this specific synthesis 4 decision. The selected action “Document and execute the evidenced response for synthesise the evidence and justify closure for require conditions, expiry, and reopen triggers” changes ownership, retained evidence, and residual risk at synthesis_4.",
               "is_correct": true,
@@ -5262,7 +5262,7 @@
         "reviewed_by": "Astra Curriculum Review Board",
         "reviewed_at": "2026-10-25T14:00:00Z"
       },
-      "content_hash": "09d4602f727d1bd0f4238270e2ca9c50df58732aa11a63532a0b54a2f1b10fdd"
+      "content_hash": "eb10f2750403f663ac21f031ccf8d55053f9bc36f4b82bb4ff1e56f3fcd534c7"
     },
     {
       "practice_id": "soa-exclusion-justification-review",
@@ -5288,7 +5288,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "fact_test_correct",
+              "id": "ch_ee7ef6ae8f1316366f95",
               "label": "Map the scripts and integrations to development activities and reopen applicability with asset and risk evidence",
               "consequence": "The decision remains evidenced, bounded, and owned. The selected action “Map the scripts and integrations to development activities and reopen applicability with asset and risk evidence” changes ownership, retained evidence, and residual risk at fact_test.",
               "is_correct": true,
@@ -5404,7 +5404,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "supplier_test_correct",
+              "id": "ch_e65f496dd0af1b860ca7",
               "label": "Reverse the exclusion and describe supplier-operated implementation plus retained oversight",
               "consequence": "The decision remains evidenced, bounded, and owned. The selected action “Reverse the exclusion and describe supplier-operated implementation plus retained oversight” changes ownership, retained evidence, and residual risk at supplier_test.",
               "is_correct": true,
@@ -5520,7 +5520,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "approval_record_correct",
+              "id": "ch_69db9d7559d55a1a3ce5",
               "label": "Escalate the reasoned decision to authorized ISMS governance and record dissent, evidence, and review date",
               "consequence": "The decision remains evidenced, bounded, and owned. The selected action “Escalate the reasoned decision to authorized ISMS governance and record dissent, evidence, and review date” changes ownership, retained evidence, and residual risk at approval_record.",
               "is_correct": true,
@@ -5636,7 +5636,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "synthesis_4_controlled",
+              "id": "ch_c436f80d62800907d906",
               "label": "Document and execute the evidenced response for synthesise the evidence and justify closure for keep, rewrite, reverse, or investigate an exclusion",
               "consequence": "The decision to “Document and execute the evidenced response for synthesise the evidence and justify closure for keep, rewrite, reverse, or investigate an exclusion” changes the evidence trail, accountable owner, and residual risk for this specific synthesis 4 decision. The selected action “Document and execute the evidenced response for synthesise the evidence and justify closure for keep, rewrite, reverse, or investigate an exclusion” changes ownership, retained evidence, and residual risk at synthesis_4.",
               "is_correct": true,
@@ -5771,7 +5771,7 @@
         "reviewed_by": "Astra Curriculum Review Board",
         "reviewed_at": "2026-10-25T14:00:00Z"
       },
-      "content_hash": "44873c914013b17b90eaea1d7b4c5540ccb85069afd6bf8af1f8e56b9641bc19"
+      "content_hash": "b9cae2f95ca4e0639ffb05826ba17cdfa8d2e93fca1fc98a6f6d2f9313a68d28"
     },
     {
       "practice_id": "supplier-due-diligence",
@@ -5797,7 +5797,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "scope_correct",
+              "id": "ch_f8922cbe50ad31454014",
               "label": "Map data, access, subcontractors, criticality, and jurisdictions before deciding evidence needs",
               "consequence": "The decision remains evidenced, bounded, and owned. The selected action “Map data, access, subcontractors, criticality, and jurisdictions before deciding evidence needs” changes ownership, retained evidence, and residual risk at scope.",
               "is_correct": true,
@@ -5935,7 +5935,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "assurance_correct",
+              "id": "ch_77be572416caeace1af1",
               "label": "Record the exclusion, obtain relevant subcontractor assurance or compensating evidence, and reassess residual risk",
               "consequence": "The decision remains evidenced, bounded, and owned. The selected action “Record the exclusion, obtain relevant subcontractor assurance or compensating evidence, and reassess residual risk” changes ownership, retained evidence, and residual risk at assurance.",
               "is_correct": true,
@@ -6051,7 +6051,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "conditions_correct",
+              "id": "ch_23ab31217755c235a8f4",
               "label": "Assign an authorized risk owner, add deletion evidence and audit rights to the contract, and set monitoring dates",
               "consequence": "The decision remains evidenced, bounded, and owned. The selected action “Assign an authorized risk owner, add deletion evidence and audit rights to the contract, and set monitoring dates” changes ownership, retained evidence, and residual risk at conditions.",
               "is_correct": true,
@@ -6182,7 +6182,7 @@
         "reviewed_by": "Astra Curriculum Review Board",
         "reviewed_at": "2026-10-25T14:00:00Z"
       },
-      "content_hash": "63417b863b4e28e7d37e47b3fee7f5c5709ef1dc905db27ca9e9c8876cf3b482"
+      "content_hash": "47b701821123ad707c83fd1042afb5c4e199c9cf0f9a2faab31d58281a7b3424"
     },
     {
       "practice_id": "supplier-incident-response",
@@ -6438,7 +6438,7 @@
           "terminal": false,
           "choices": [
             {
-              "id": "synthesis_3_controlled",
+              "id": "ch_5bc4aadeb53813e85982",
               "label": "Document and execute the evidenced response for synthesise the evidence and justify closure for escalate privacy decisions using verified facts",
               "consequence": "The decision to “Document and execute the evidenced response for synthesise the evidence and justify closure for escalate privacy decisions using verified facts” changes the evidence trail, accountable owner, and residual risk for this specific synthesis 3 decision. The selected action “Document and execute the evidenced response for synthesise the evidence and justify closure for escalate privacy decisions using verified facts” changes ownership, retained evidence, and residual risk at synthesis_3.",
               "is_correct": true,
@@ -6573,7 +6573,7 @@
         "reviewed_by": "Astra Curriculum Review Board",
         "reviewed_at": "2026-10-25T14:00:00Z"
       },
-      "content_hash": "4c61cd5d5e9993e9c06d726237e0612b89862c14c1aa3a43cfcd4ed488b03f6e"
+      "content_hash": "7e9f8d37c809f237976b863b7f44bb00b36db685ffe90dc20440ad1bd3d7ee1e"
     }
   ]
 }

@@ -12,6 +12,7 @@ from sqlalchemy import text
 from core.security import create_access_token
 from core.tenant import set_tenant_context
 from db.session import async_session_factory, database_ready, ensure_learning_loop_schema
+from tests.served_choice import served_choice_id
 
 
 def _jwt(
@@ -146,18 +147,19 @@ async def test_decide_approve_all_sets_over_provisioned_and_audits(
     )
     assert created.status_code == 200, created.text
     session_id = created.json()["id"]
+    choice = await served_choice_id(org_id, session_id, created.json()["stage"], "approve_all")
 
     decided = client.post(
         f"/api/v1/learning/sessions/{session_id}/decide",
         headers=hdrs,
-        json={"choice": "approve_all"},
+        json={"choice": choice},
     )
     assert decided.status_code == 200, decided.text
     body = decided.json()
     assert body["risk"] == "over-provisioned"
     assert body["stage"] == "complete"
     decisions = body["state"].get("decisions") or []
-    assert decisions and decisions[-1]["choice"] == "approve_all"
+    assert decisions and decisions[-1]["choice"] == choice
 
     async with async_session_factory() as session:
         await set_tenant_context(session, org_id)
@@ -229,12 +231,13 @@ async def test_harness_fallback_does_not_corrupt_state(
     assert created.status_code == 200, created.text
     session_id = created.json()["id"]
     messages_before = list(created.json()["state"].get("messages") or [])
+    choice = await served_choice_id(org_id, session_id, created.json()["stage"], "challenge")
 
     monkeypatch.setenv("CORTEX_LEARNING_FORCE_BAD_OUTPUT", "1")
     decided = client.post(
         f"/api/v1/learning/sessions/{session_id}/decide",
         headers=hdrs,
-        json={"choice": "challenge"},
+        json={"choice": choice},
     )
     monkeypatch.delenv("CORTEX_LEARNING_FORCE_BAD_OUTPUT", raising=False)
 
@@ -271,11 +274,12 @@ async def test_completed_session_rejects_further_decisions(client: TestClient) -
     )
     assert created.status_code == 200, created.text
     session_id = created.json()["id"]
+    choice = await served_choice_id(org_id, session_id, created.json()["stage"], "approve_all")
 
     done = client.post(
         f"/api/v1/learning/sessions/{session_id}/decide",
         headers=hdrs,
-        json={"choice": "approve_all"},
+        json={"choice": choice},
     )
     assert done.status_code == 200, done.text
     assert done.json()["stage"] == "complete"
@@ -316,11 +320,12 @@ async def test_decide_rejects_choice_from_another_stage(client: TestClient) -> N
     )
     assert created.status_code == 200, created.text
     session_id = created.json()["id"]
+    challenge = await served_choice_id(org_id, session_id, created.json()["stage"], "challenge")
 
     escalated = client.post(
         f"/api/v1/learning/sessions/{session_id}/decide",
         headers=hdrs,
-        json={"choice": "challenge"},
+        json={"choice": challenge},
     )
     assert escalated.status_code == 200, escalated.text
     assert escalated.json()["stage"] == "escalation"
@@ -516,13 +521,16 @@ async def test_competency_rollup_is_per_learner_and_team_view_is_gated(
             pytest.skip(f"scenario {slug} not seeded")
         assert created.status_code == 200, created.text
         session_id = created.json()["id"]
-        for choice in path:
+        stage = created.json()["stage"]
+        for canonical in path:
+            choice = await served_choice_id(org_id, session_id, stage, canonical)
             decided = client.post(
                 f"/api/v1/learning/sessions/{session_id}/decide",
                 headers=headers,
                 json={"choice": choice},
             )
             assert decided.status_code == 200, decided.text
+            stage = decided.json()["stage"]
 
     mine = client.get(f"/api/v1/learning/competency?org_id={org_id}", headers=viewer)
     assert mine.status_code == 200, mine.text
@@ -584,13 +592,18 @@ async def test_debrief_pairs_each_decision_with_the_reference_answer(
     unauthenticated = client.get(f"/api/v1/learning/sessions/{session_id}/debrief")
     assert unauthenticated.status_code in (401, 403)
 
-    for choice in ("notify_authority_immediately", "defer_pending_forensics"):
+    stage = created.json()["stage"]
+    chosen_ids: list[str] = []
+    for canonical in ("notify_authority_immediately", "defer_pending_forensics"):
+        choice = await served_choice_id(org_id, session_id, stage, canonical)
+        chosen_ids.append(choice)
         decided = client.post(
             f"/api/v1/learning/sessions/{session_id}/decide",
             headers=headers,
             json={"choice": choice},
         )
         assert decided.status_code == 200, decided.text
+        stage = decided.json()["stage"]
 
     debrief = client.get(
         f"/api/v1/learning/sessions/{session_id}/debrief",
@@ -606,18 +619,23 @@ async def test_debrief_pairs_each_decision_with_the_reference_answer(
 
     first, second = body["decisions"]
     assert first["stage"] == "initial_assessment"
-    assert first["chosen_id"] == "notify_authority_immediately"
+    assert first["chosen_id"] == chosen_ids[0]
     assert first["chosen_label"] and first["chosen_label"] != first["chosen_id"]
     assert first["correct"] is False
     # The reference answer must be named, otherwise a miss teaches nothing.
-    assert first["reference_id"] == "invoke_supplier_contract"
+    assert first["reference_id"] == await served_choice_id(
+        org_id, session_id, "initial_assessment", "invoke_supplier_contract"
+    )
     assert first["reference_rationale"]
     assert first["framework_rationale"]
     assert first["controls"], "no ISO control extracted from authored rationale"
 
     # Stage is reconstructed from content transitions, not stored per decision.
     assert second["stage"] == "notification_decision"
-    assert second["reference_id"] == "notify_authority_assess_subjects"
+    assert second["chosen_id"] == chosen_ids[1]
+    assert second["reference_id"] == await served_choice_id(
+        org_id, session_id, "notification_decision", "notify_authority_assess_subjects"
+    )
 
     assert body["controls_touched"]
     assert all(c.startswith(("A.", "Clause ")) for c in body["controls_touched"])
@@ -702,9 +720,11 @@ async def test_non_cx1001_scenarios_score_every_dimension(
         pytest.skip(f"scenario {slug} not seeded")
     assert created.status_code == 200, created.text
     session_id = created.json()["id"]
+    stage = created.json()["stage"]
 
     body: dict[str, Any] = {}
-    for choice in path:
+    for canonical in path:
+        choice = await served_choice_id(org_id, session_id, stage, canonical)
         decided = client.post(
             f"/api/v1/learning/sessions/{session_id}/decide",
             headers=headers,
@@ -712,6 +732,7 @@ async def test_non_cx1001_scenarios_score_every_dimension(
         )
         assert decided.status_code == 200, decided.text
         body = decided.json()
+        stage = body["stage"]
 
     assert body["stage"] == "complete"
     assert body["risk"] not in (None, "", "unknown")
@@ -748,14 +769,15 @@ async def test_expert_wrong_decision_stays_in_astra_learning_record(
         pytest.skip("ransomware_group_response not seeded")
     assert created.status_code == 200, created.text
     session_id = created.json()["id"]
+    choice = await served_choice_id(org_id, session_id, created.json()["stage"], "pay_ransom_first")
 
     decided = client.post(
         f"/api/v1/learning/sessions/{session_id}/decide",
         headers=headers,
-        json={"choice": "pay_ransom_first"},
+        json={"choice": choice},
     )
     assert decided.status_code == 200, decided.text
-    assert decided.json()["state"]["decisions"][-1]["choice"] == "pay_ransom_first"
+    assert decided.json()["state"]["decisions"][-1]["choice"] == choice
 
     queue = client.get("/api/v1/assessments/review-queue", headers=headers)
     assert queue.status_code == 404

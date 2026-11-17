@@ -554,9 +554,16 @@ async def advance_after_decision(
             "messages": messages,
         },
     }
+    # The model prompt uses the label, not the canonical id. A model that echoes
+    # its prompt would otherwise write `triage_correct` into the transcript the
+    # browser stores. Grading still receives the canonical id below this call.
+    chosen_label = next(
+        (item.label for item in all_choices if item.choice_id == choice),
+        "the selected option",
+    )
     agent = await call_agent(
         DEVOPS_LEAD_ROLE,
-        f"Learner chose '{choice}'. Risk is now '{risk}'. Respond in character.",
+        f"Learner chose '{chosen_label}'. Risk is now '{risk}'. Respond in character.",
         interim,
     )
     messages.append(

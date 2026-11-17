@@ -25,6 +25,10 @@ const MISSED_DECISION: DebriefDecision = {
   reference_label: "Invoke the supplier incident clause",
   reference_rationale: "Satisfies ISO 27001:2022 A.5.20 — supplier agreements carry duties.",
   controls: ["A.5.20", "A.5.26"],
+  options: [
+    { id: "opt_second", label: "Wait for the supplier timeline" },
+    { id: "opt_first", label: "Notify the supervisory authority immediately" },
+  ],
   observations: ["Control mapping declined."],
   decided_at: null,
 };
@@ -75,13 +79,18 @@ describe("ScenarioDebrief", () => {
   it("names the reference answer the learner missed", () => {
     renderDebrief(debrief());
 
-    expect(screen.getByText("Notify the supervisory authority immediately")).toBeTruthy();
+    expect(screen.getAllByText("Notify the supervisory authority immediately").length).toBeGreaterThan(0);
     expect(screen.getByText("Invoke the supplier incident clause")).toBeTruthy();
     expect(screen.getByText(/QUALIFIED ALTERNATIVE/)).toBeTruthy();
     // Both the chosen rationale and why the reference was correct must be shown;
     // a miss with no explanation teaches nothing.
     expect(screen.getByText(/Premature notification under ISO 27001:2022 A.5.26/)).toBeTruthy();
     expect(screen.getByText(/supplier agreements carry duties/)).toBeTruthy();
+    const items = screen.getAllByRole("listitem").map((item) => item.textContent);
+    const waited = items.indexOf("Wait for the supplier timeline");
+    const notified = items.indexOf("Notify the supervisory authority immediately");
+    expect(waited).toBeGreaterThanOrEqual(0);
+    expect(notified).toBeGreaterThan(waited);
   });
 
   it("renders all four dimensions and marks the ones below the floor", () => {

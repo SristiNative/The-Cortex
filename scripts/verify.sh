@@ -431,6 +431,7 @@ else
   skip_gate migrations
 fi
 
+run_gate option-cues python3 scripts/lint_option_cues.py || true
 run_gate ruff ruff check api core compliance db ontology tests --ignore E501 || true
 run_gate bandit bandit -r api core compliance db ontology -ll --skip B101 || true
 run_gate mypy-strict mypy --strict --follow-imports=silent core/security.py core/tenant.py core/audit_fabric.py || true

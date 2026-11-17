@@ -41,8 +41,8 @@ manifest = [
     for line in (ROOT / "migrations/manifest.txt").read_text(encoding="utf-8").splitlines()
     if line.strip() and not line.lstrip().startswith("#")
 ]
-if not manifest or manifest[-1] != "migrations/045_practice_quality_semantics.sql":
-    fail("migration manifest must end at migration 045")
+if not manifest or manifest[-1] != "migrations/046_option_order_and_choice_ids.sql":
+    fail("migration manifest must end at migration 046")
 for relative in manifest:
     if not (ROOT / relative).is_file():
         fail(f"manifest entry is missing: {relative}")
@@ -101,4 +101,4 @@ for image in ("astra-grc-ce-api", "astra-grc-ce-frontend"):
     if pin not in env_example:
         fail(f".env.example image pin does not match VERSION: {pin}")
 
-print(f"Astra GRC CE release assets verified at version {version} through migration 045.")
+print(f"Astra GRC CE release assets verified at version {version} through migration 046.")

@@ -46,3 +46,4 @@ migrations/042_reviewed_launch_curriculum.sql
 migrations/043_instructor_cohorts.sql
 migrations/044_practice_quality_v11.sql
 migrations/045_practice_quality_semantics.sql
+migrations/046_option_order_and_choice_ids.sql

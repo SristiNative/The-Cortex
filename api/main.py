@@ -37,6 +37,7 @@ from api.diagnostic import router as diagnostic_router
 from api.instruction import router as instruction_router
 from core.circuit_breaker import load_circuit_breaker_states_from_db
 from core.audit_fabric import audit_fabric
+from core.agents.option_order import require_shuffle_key
 from core.environment import is_production_environment
 from db.session import (
     assert_application_role_is_rls_safe,
@@ -52,6 +53,9 @@ _HTTPS_ENABLED = os.getenv("CORTEX_HTTPS_ENABLED", "").lower() in ("1", "true", 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Opaque choice ids are HMAC-derived. Production must not serve a single
+    # request if that key was never installed.
+    require_shuffle_key()
     await assert_application_role_is_rls_safe()
     await assert_schema_current()
     await audit_fabric.load_tail()

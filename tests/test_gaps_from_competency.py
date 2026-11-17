@@ -18,6 +18,7 @@ from core.competency import GAP_FLOOR
 from core.security import create_access_token
 from core.tenant import set_tenant_context
 from db.session import async_session_factory, database_ready, ensure_learning_loop_schema
+from tests.served_choice import served_choice_id
 
 # Two wrong answers: every dimension ends below the floor.
 FAILING_PATH = ["notify_authority_immediately", "defer_pending_forensics"]
@@ -62,7 +63,7 @@ async def _schema() -> None:
         await ensure_learning_loop_schema()
 
 
-def _run_scenario(
+async def _run_scenario(
     client: TestClient,
     headers: dict[str, str],
     org_id: str,
@@ -77,9 +78,11 @@ def _run_scenario(
         pytest.skip(f"{SCENARIO} not seeded")
     assert created.status_code == 200, created.text
     session_id = created.json()["id"]
+    stage = created.json()["stage"]
 
     body: dict[str, Any] = {}
-    for choice in path:
+    for canonical in path:
+        choice = await served_choice_id(org_id, session_id, stage, canonical)
         decided = client.post(
             f"/api/v1/learning/sessions/{session_id}/decide",
             headers=headers,
@@ -87,6 +90,7 @@ def _run_scenario(
         )
         assert decided.status_code == 200, decided.text
         body = decided.json()
+        stage = body["stage"]
     assert body["stage"] == "complete"
     return body
 
@@ -115,7 +119,7 @@ async def test_failing_a_scenario_raises_gaps_tagged_with_its_iso_controls(
     # A fresh org starts with no gaps: the screen fills up from learner action.
     assert _gaps(client, headers, org_id) == []
 
-    result = _run_scenario(client, headers, org_id, FAILING_PATH)
+    result = await _run_scenario(client, headers, org_id, FAILING_PATH)
     weak = [
         dim
         for dim, payload in result["competency"].items()
@@ -151,7 +155,7 @@ async def test_competency_gap_cannot_be_closed_by_hand(client: TestClient) -> No
     await _ensure_org(org_id)
     headers = _headers(org_id, str(uuid.uuid4()))
 
-    _run_scenario(client, headers, org_id, FAILING_PATH)
+    await _run_scenario(client, headers, org_id, FAILING_PATH)
     gaps = _gaps(client, headers, org_id)
     assert gaps
     target = gaps[0]["id"]
@@ -191,12 +195,12 @@ async def test_retaking_the_scenario_closes_the_gap_it_produced(
     sub = str(uuid.uuid4())
     headers = _headers(org_id, sub)
 
-    _run_scenario(client, headers, org_id, FAILING_PATH)
+    await _run_scenario(client, headers, org_id, FAILING_PATH)
     opened = _gaps(client, headers, org_id)
     assert opened
     opened_ids = {g["id"] for g in opened}
 
-    _run_scenario(client, headers, org_id, PASSING_PATH)
+    await _run_scenario(client, headers, org_id, PASSING_PATH)
     after = _gaps(client, headers, org_id)
 
     # Retaking updates the same rows rather than appending a second set.
@@ -229,7 +233,7 @@ async def test_only_the_scenario_that_raised_the_gap_closes_it(
     await _ensure_org(org_id)
     headers = _headers(org_id, str(uuid.uuid4()))
 
-    _run_scenario(client, headers, org_id, FAILING_PATH)
+    await _run_scenario(client, headers, org_id, FAILING_PATH)
     raised = _gaps(client, headers, org_id)
     assert raised
     open_ids = {g["id"] for g in raised}
@@ -279,12 +283,12 @@ async def test_another_learner_retaking_does_not_close_your_gap(
     mine = str(uuid.uuid4())
     theirs = str(uuid.uuid4())
 
-    _run_scenario(client, _headers(org_id, mine), org_id, FAILING_PATH)
+    await _run_scenario(client, _headers(org_id, mine), org_id, FAILING_PATH)
     my_gaps = _gaps(client, _headers(org_id, mine), org_id)
     assert my_gaps
     my_ids = {g["id"] for g in my_gaps}
 
-    _run_scenario(client, _headers(org_id, theirs), org_id, PASSING_PATH)
+    await _run_scenario(client, _headers(org_id, theirs), org_id, PASSING_PATH)
 
     after = {g["id"]: g for g in _gaps(client, _headers(org_id, mine), org_id)}
     for gap_id in my_ids:
@@ -304,12 +308,12 @@ async def test_a_failed_retake_reopens_a_previously_closed_gap(
     await _ensure_org(org_id)
     headers = _headers(org_id, str(uuid.uuid4()))
 
-    _run_scenario(client, headers, org_id, FAILING_PATH)
-    _run_scenario(client, headers, org_id, PASSING_PATH)
+    await _run_scenario(client, headers, org_id, FAILING_PATH)
+    await _run_scenario(client, headers, org_id, PASSING_PATH)
     closed = _gaps(client, headers, org_id)
     assert closed and all(g["status"] == "REMEDIATED" for g in closed)
 
-    _run_scenario(client, headers, org_id, FAILING_PATH)
+    await _run_scenario(client, headers, org_id, FAILING_PATH)
     reopened = {g["id"]: g for g in _gaps(client, headers, org_id)}
     for gap in closed:
         again = reopened[gap["id"]]
@@ -330,6 +334,6 @@ async def test_gaps_are_tenant_isolated(client: TestClient) -> None:
     headers_a = _headers(org_a, str(uuid.uuid4()))
     headers_b = _headers(org_b, str(uuid.uuid4()))
 
-    _run_scenario(client, headers_a, org_a, FAILING_PATH)
+    await _run_scenario(client, headers_a, org_a, FAILING_PATH)
     assert _gaps(client, headers_a, org_a)
     assert _gaps(client, headers_b, org_b) == []

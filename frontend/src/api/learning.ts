@@ -157,6 +157,8 @@ export interface DebriefDecision {
   reference_id: string | null;
   reference_label: string | null;
   reference_rationale: string | null;
+  /** Options in the order this attempt showed them. */
+  options?: { id: string; label: string }[];
   controls: string[];
   observations: string[];
   decided_at: string | null;

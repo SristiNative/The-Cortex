@@ -5,9 +5,9 @@
     {
       "scenario_slug": "access_review_exception_handling",
       "correct": [
-        "triage_correct",
-        "ownership_correct",
-        "closure_correct"
+        "ch_cd2090258ec8c1dcf29a",
+        "ch_f3bb92fc9914bc0da404",
+        "ch_f9c7cf855969a6b7767f"
       ],
       "qualified_alternative": [
         "triage_qualified",
@@ -25,9 +25,9 @@
         "closure_defer"
       ],
       "mixed": [
-        "triage_correct",
+        "ch_cd2090258ec8c1dcf29a",
         "ownership_qualified",
-        "closure_correct"
+        "ch_f9c7cf855969a6b7767f"
       ],
       "expected": {
         "correct": {
@@ -55,10 +55,10 @@
     {
       "scenario_slug": "ai_control_applicability_escalation",
       "correct": [
-        "use_classification_correct",
-        "control_applicability_correct",
-        "confidence_escalation_correct",
-        "synthesis_4_controlled"
+        "ch_2e454a0fea0b3215e903",
+        "ch_e6c9b520cf64eac94236",
+        "ch_b8f5c537c468d3b4cf57",
+        "ch_c436f80d62800907d906"
       ],
       "qualified_alternative": [
         "use_classification_qualified",
@@ -76,10 +76,10 @@
         "confidence_escalation_defer"
       ],
       "mixed": [
-        "use_classification_correct",
+        "ch_2e454a0fea0b3215e903",
         "control_applicability_qualified",
-        "confidence_escalation_correct",
-        "synthesis_4_controlled"
+        "ch_b8f5c537c468d3b4cf57",
+        "ch_c436f80d62800907d906"
       ],
       "expected": {
         "correct": {
@@ -109,7 +109,7 @@
       "correct": [
         "restrict_and_log",
         "disclose_and_self_raise",
-        "synthesis_3_controlled"
+        "ch_5bc4aadeb53813e85982"
       ],
       "qualified_alternative": [
         "delete_and_reclassify",
@@ -153,9 +153,9 @@
     {
       "scenario_slug": "audit_sampling_evidence_sufficiency",
       "correct": [
-        "population_correct",
-        "selection_correct",
-        "exception_correct"
+        "ch_c5240ef1fce876036a68",
+        "ch_413163d926a1d4ef26ab",
+        "ch_89f382c9d7eab3b15930"
       ],
       "qualified_alternative": [
         "population_qualified",
@@ -173,9 +173,9 @@
         "exception_defer"
       ],
       "mixed": [
-        "population_correct",
+        "ch_c5240ef1fce876036a68",
         "selection_qualified",
-        "exception_correct"
+        "ch_89f382c9d7eab3b15930"
       ],
       "expected": {
         "correct": {
@@ -205,7 +205,7 @@
       "correct": [
         "invoke_incident_process",
         "raise_nonconformity",
-        "synthesis_3_controlled"
+        "ch_5bc4aadeb53813e85982"
       ],
       "qualified_alternative": [
         "rollback_immediately",
@@ -291,10 +291,10 @@
     {
       "scenario_slug": "dora_ict_incident_classification_reporting",
       "correct": [
-        "criteria_correct",
-        "initial_report_correct",
-        "report_lifecycle_correct",
-        "synthesis_4_controlled"
+        "ch_2f455aca214fb819503b",
+        "ch_b907f34763432bd84b90",
+        "ch_18ff458287dc7e4c0fc0",
+        "ch_c436f80d62800907d906"
       ],
       "qualified_alternative": [
         "criteria_qualified",
@@ -312,10 +312,10 @@
         "report_lifecycle_defer"
       ],
       "mixed": [
-        "criteria_correct",
+        "ch_2f455aca214fb819503b",
         "initial_report_qualified",
-        "report_lifecycle_correct",
-        "synthesis_4_controlled"
+        "ch_18ff458287dc7e4c0fc0",
+        "ch_c436f80d62800907d906"
       ],
       "expected": {
         "correct": {
@@ -393,9 +393,9 @@
     {
       "scenario_slug": "incident_severity_triage",
       "correct": [
-        "impact_assessment_correct",
-        "clock_and_evidence_correct",
-        "severity_reassessment_correct"
+        "ch_f37e98c1880c51af1e22",
+        "ch_faf786b33579cd18ed4f",
+        "ch_c04d5f2dce4134f57f37"
       ],
       "qualified_alternative": [
         "impact_assessment_qualified",
@@ -413,9 +413,9 @@
         "severity_reassessment_defer"
       ],
       "mixed": [
-        "impact_assessment_correct",
+        "ch_f37e98c1880c51af1e22",
         "clock_and_evidence_qualified",
-        "severity_reassessment_correct"
+        "ch_c04d5f2dce4134f57f37"
       ],
       "expected": {
         "correct": {
@@ -443,9 +443,9 @@
     {
       "scenario_slug": "nonconformity_corrective_action",
       "correct": [
-        "containment_correct",
-        "root_cause_correct",
-        "effectiveness_correct"
+        "ch_693fe5a78e4974480d6c",
+        "ch_28d6772d0382834242f6",
+        "ch_80fc18d55b30fa7f0f04"
       ],
       "qualified_alternative": [
         "containment_qualified",
@@ -463,9 +463,9 @@
         "effectiveness_defer"
       ],
       "mixed": [
-        "containment_correct",
+        "ch_693fe5a78e4974480d6c",
         "root_cause_qualified",
-        "effectiveness_correct"
+        "ch_80fc18d55b30fa7f0f04"
       ],
       "expected": {
         "correct": {
@@ -496,7 +496,7 @@
         "invoke_and_isolate",
         "image_then_restore",
         "board_brief_staged_notify",
-        "synthesis_4_controlled"
+        "ch_c436f80d62800907d906"
       ],
       "qualified_alternative": [
         "contain_without_bcp",
@@ -516,7 +516,7 @@
         "invoke_and_isolate",
         "restore_immediately",
         "board_brief_staged_notify",
-        "synthesis_4_controlled"
+        "ch_c436f80d62800907d906"
       ],
       "expected": {
         "correct": {
@@ -544,10 +544,10 @@
     {
       "scenario_slug": "risk_acceptance_memo",
       "correct": [
-        "decision_basis_correct",
-        "authority_correct",
-        "conditions_correct",
-        "synthesis_4_controlled"
+        "ch_808c30b1a7db0d4ec9ea",
+        "ch_6b6e1ea448d9b8ea1da6",
+        "ch_23ab31217755c235a8f4",
+        "ch_c436f80d62800907d906"
       ],
       "qualified_alternative": [
         "decision_basis_qualified",
@@ -565,10 +565,10 @@
         "conditions_defer"
       ],
       "mixed": [
-        "decision_basis_correct",
+        "ch_808c30b1a7db0d4ec9ea",
         "authority_qualified",
-        "conditions_correct",
-        "synthesis_4_controlled"
+        "ch_23ab31217755c235a8f4",
+        "ch_c436f80d62800907d906"
       ],
       "expected": {
         "correct": {
@@ -596,10 +596,10 @@
     {
       "scenario_slug": "soa_exclusion_review",
       "correct": [
-        "fact_test_correct",
-        "supplier_test_correct",
-        "approval_record_correct",
-        "synthesis_4_controlled"
+        "ch_ee7ef6ae8f1316366f95",
+        "ch_e65f496dd0af1b860ca7",
+        "ch_69db9d7559d55a1a3ce5",
+        "ch_c436f80d62800907d906"
       ],
       "qualified_alternative": [
         "fact_test_qualified",
@@ -617,10 +617,10 @@
         "approval_record_defer"
       ],
       "mixed": [
-        "fact_test_correct",
+        "ch_ee7ef6ae8f1316366f95",
         "supplier_test_qualified",
-        "approval_record_correct",
-        "synthesis_4_controlled"
+        "ch_69db9d7559d55a1a3ce5",
+        "ch_c436f80d62800907d906"
       ],
       "expected": {
         "correct": {
@@ -648,9 +648,9 @@
     {
       "scenario_slug": "supplier_due_diligence",
       "correct": [
-        "scope_correct",
-        "assurance_correct",
-        "conditions_correct"
+        "ch_f8922cbe50ad31454014",
+        "ch_77be572416caeace1af1",
+        "ch_23ab31217755c235a8f4"
       ],
       "qualified_alternative": [
         "scope_qualified",
@@ -668,9 +668,9 @@
         "conditions_defer"
       ],
       "mixed": [
-        "scope_correct",
+        "ch_f8922cbe50ad31454014",
         "assurance_qualified",
-        "conditions_correct"
+        "ch_23ab31217755c235a8f4"
       ],
       "expected": {
         "correct": {
@@ -700,7 +700,7 @@
       "correct": [
         "invoke_supplier_contract",
         "notify_authority_assess_subjects",
-        "synthesis_3_controlled"
+        "ch_5bc4aadeb53813e85982"
       ],
       "qualified_alternative": [
         "contain_and_investigate",

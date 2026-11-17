@@ -17,11 +17,20 @@ from api.deps import get_db
 from api.limits import authenticated_rate_limit_key, limiter
 from core.agents.grading import grade_decision
 from core.agents.narration import audit_invoked_narration, debrief_facts, narrate
+from core.agents.option_order import (
+    new_attempt_seed,
+    opaque_choice_id,
+    present_choices,
+    presentation_seed,
+    resolve_submitted,
+)
 from core.agents.scenario import (
+    CHOICE_LABELS,
     ENTRY_STAGE,
     SCENARIO_ID,
     TERMINAL_STAGE,
     Scenario,
+    ScenarioChoice,
     ScenarioNotFound,
     advance_after_decision,
     initial_state,
@@ -79,8 +88,15 @@ class CreateSessionRequest(BaseModel):
         return SCENARIO_ID
 
 
+class ServedChoice(BaseModel):
+    """One option as the browser is allowed to see it: opaque id, reviewed label."""
+
+    id: str
+    label: str
+
+
 class DecideRequest(BaseModel):
-    choice: str = Field(..., min_length=1, description="Learner choice id")
+    choice: str = Field(..., min_length=1, description="Opaque choice id served for this attempt")
     # Older API clients can still replay historical fixtures without these
     # fields; the learner UI requires both before enabling submission.
     rationale: Optional[str] = Field(default=None, min_length=10, max_length=4000)
@@ -152,6 +168,8 @@ class DebriefDecision(BaseModel):
     reference_id: Optional[str] = None
     reference_label: Optional[str] = None
     reference_rationale: Optional[str] = None
+    # Same permutation the attempt was shown, so a debrief replay is not re-sorted.
+    options: list[ServedChoice] = Field(default_factory=list)
     controls: list[str] = Field(default_factory=list)
     observations: list[str] = Field(default_factory=list)
     decided_at: Optional[str] = None
@@ -314,6 +332,91 @@ def _row_to_out(row: Any) -> SessionOut:
     )
 
 
+def _order_seed(row: Any) -> str | None:
+    try:
+        value = row["option_order_seed"]
+    except (KeyError, TypeError):
+        return None
+    if value is None:
+        return None
+    text_value = str(value).strip()
+    return text_value or None
+
+
+def _id_seed(row: Any) -> str:
+    return presentation_seed(_order_seed(row), str(row["id"]))
+
+
+def _presented_pool(content: Scenario, stage: str) -> list[ScenarioChoice]:
+    """Choices the learner is shown. An empty terminal stage stays empty."""
+    stage_obj = content.stage(stage)
+    if stage_obj is None:
+        stage_obj = content.entry_stage
+    if stage_obj is None:
+        return []
+    return list(stage_obj.choices)
+
+
+def _resolvable_pool(content: Scenario, stage: str) -> list[ScenarioChoice]:
+    """Choices a submission may name. Empty content falls back to the compiled-in set."""
+    pool = _presented_pool(content, stage)
+    if pool:
+        return pool
+    authored = [choice for item in content.stages for choice in item.choices]
+    if authored:
+        return authored
+    return [
+        ScenarioChoice(choice_id=choice_id, label=CHOICE_LABELS[choice_id])
+        for choice_id in _VALID_CHOICES
+    ]
+
+
+def _stage_for_choice(content: Scenario, canonical_id: str, hinted_stage: str) -> str | None:
+    hinted = content.stage(hinted_stage) if hinted_stage else None
+    if hinted is not None and any(choice.choice_id == canonical_id for choice in hinted.choices):
+        return hinted.slug
+    for stage in content.stages:
+        if any(choice.choice_id == canonical_id for choice in stage.choices):
+            return stage.slug
+    return None
+
+
+def _session_out(row: Any, content: Scenario) -> SessionOut:
+    """Session payload with choice ids replaced by this attempt's opaque ids."""
+    out = _row_to_out(row)
+    order_seed = _order_seed(row)
+    id_seed = _id_seed(row)
+    state = dict(out.state)
+    state["choices"] = present_choices(
+        _presented_pool(content, out.stage),
+        stage=out.stage,
+        order_seed=order_seed,
+        id_seed=id_seed,
+    )
+    decisions: list[Any] = []
+    for entry in state.get("decisions") or []:
+        if not isinstance(entry, dict):
+            decisions.append(entry)
+            continue
+        rewritten = dict(entry)
+        canonical = str(rewritten.get("choice") or "")
+        stage_for_id = _stage_for_choice(content, canonical, str(rewritten.get("stage") or ""))
+        if canonical and stage_for_id:
+            rewritten["choice"] = opaque_choice_id(
+                seed=id_seed,
+                stage=stage_for_id,
+                canonical_id=canonical,
+            )
+        elif canonical:
+            # An id we cannot place must not fall through as a canonical string.
+            rewritten["choice"] = "redacted"
+        decisions.append(rewritten)
+    state["decisions"] = decisions
+    state.pop("option_order_seed", None)
+    out.state = state
+    return out
+
+
 async def _load_content(
     session: AsyncSession,
     slug: str,
@@ -335,8 +438,8 @@ async def _fetch_session(session: AsyncSession, session_id: uuid.UUID) -> Any | 
         text(
             """
             SELECT id, org_id, scenario, learner_id, state, stage, risk, competency,
-                   scenario_version_id, track_version_id, learner_rationale,
-                   learner_confidence, created_at, updated_at
+                   option_order_seed, scenario_version_id, track_version_id,
+                   learner_rationale, learner_confidence, created_at, updated_at
             FROM scenario_sessions
             WHERE id = :id
             """
@@ -580,6 +683,8 @@ async def create_session(
     )
 
     # Seed row then consult agent so opening message is harness-validated.
+    # The seed is stored on the row, not in state: state is returned to the browser.
+    option_order_seed = new_attempt_seed()
     seed_state = {
         "brief": content.brief,
         "messages": [],
@@ -596,16 +701,16 @@ async def create_session(
             """
             INSERT INTO scenario_sessions (
               org_id, scenario, learner_id, state, stage, risk, framework, audit_type,
-              scenario_version_id, track_version_id
+              scenario_version_id, track_version_id, option_order_seed
             )
             VALUES (
               :org_id, :scenario, :learner_id, CAST(:state AS jsonb), :stage, NULL,
               :framework, :audit_type, CAST(:scenario_version_id AS uuid),
-              CAST(:track_version_id AS uuid)
+              CAST(:track_version_id AS uuid), :option_order_seed
             )
             RETURNING id, org_id, scenario, learner_id, state, stage, risk, competency,
-                      scenario_version_id, track_version_id, learner_rationale,
-                      learner_confidence, created_at, updated_at
+                      option_order_seed, scenario_version_id, track_version_id,
+                      learner_rationale, learner_confidence, created_at, updated_at
             """
         ),
         {
@@ -618,6 +723,7 @@ async def create_session(
             "audit_type": (body.audit_type or "").strip() or None,
             "scenario_version_id": scenario_version_id,
             "track_version_id": track_version_id,
+            "option_order_seed": option_order_seed,
         },
     )
     row = insert.mappings().first()
@@ -649,8 +755,8 @@ async def create_session(
                 updated_at = NOW()
             WHERE id = :id
             RETURNING id, org_id, scenario, learner_id, state, stage, risk, competency,
-                      scenario_version_id, track_version_id, learner_rationale,
-                      learner_confidence, created_at, updated_at
+                      option_order_seed, scenario_version_id, track_version_id,
+                      learner_rationale, learner_confidence, created_at, updated_at
             """
         ),
         {"id": session_id, "state": json.dumps(full_state), "stage": entry_stage},
@@ -698,7 +804,7 @@ async def create_session(
         },
     )
     logger.info("learning_session_created", session_id=session_id, org_id=effective)
-    return _row_to_out(out_row)
+    return _session_out(out_row, content)
 
 
 @router.get(
@@ -977,7 +1083,14 @@ async def get_session(
             detail="Not allowed to access this learning session",
         )
     _require_session_owner(row, current_user)
-    return _row_to_out(row)
+    content = await _load_content(
+        db,
+        str(row["scenario"]),
+        version_id=(
+            str(row["scenario_version_id"]) if row["scenario_version_id"] else None
+        ),
+    )
+    return _session_out(row, content)
 
 
 def _build_debrief(row: Any, content: Scenario) -> DebriefOut:
@@ -988,8 +1101,14 @@ def _build_debrief(row: Any, content: Scenario) -> DebriefOut:
     reconstructed by walking the content's transitions from the entry stage. That
     walk is deterministic — next_stage lives on the choice row — and it is the
     same traversal decide() performed when the session was live.
+
+    Choice ids in the response are the opaque ids for this attempt's seed, in
+    the same order the learner was shown. The stored decision still holds the
+    canonical id so grading does not depend on presentation.
     """
     state = _json_object(row["state"])
+    order_seed = _order_seed(row)
+    id_seed = _id_seed(row)
     competency = _json_object(row["competency"] if "competency" in row.keys() else {})
     decisions_raw = state.get("decisions") or []
 
@@ -1032,19 +1151,34 @@ def _build_debrief(row: Any, content: Scenario) -> DebriefOut:
             if ref not in controls_seen:
                 controls_seen.append(ref)
 
+        served_options = present_choices(
+            stage_choices,
+            stage=stage_slug,
+            order_seed=order_seed,
+            id_seed=id_seed,
+        )
+        opaque_by_canonical = {
+            choice.choice_id: opaque_choice_id(
+                seed=id_seed,
+                stage=stage_slug,
+                canonical_id=choice.choice_id,
+            )
+            for choice in stage_choices
+        }
         decisions.append(
             DebriefDecision(
                 sequence=index,
                 stage=stage_slug,
-                chosen_id=chosen_id,
-                chosen_label=chosen.label if chosen else chosen_id,
+                chosen_id=opaque_by_canonical.get(chosen_id, "redacted"),
+                chosen_label=chosen.label if chosen else "",
                 correct=correct,
                 risk_outcome=chosen.risk_outcome if chosen else None,
                 consequence=(chosen.consequence if chosen else "") or "",
                 framework_rationale=rationale,
-                reference_id=reference.choice_id if reference else None,
+                reference_id=opaque_by_canonical.get(reference.choice_id) if reference else None,
                 reference_label=reference.label if reference else None,
                 reference_rationale=reference_rationale,
+                options=[ServedChoice(**item) for item in served_options],
                 controls=controls,
                 observations=observations,
                 decided_at=str(entry.get("at")) if entry.get("at") else None,
@@ -1228,16 +1362,22 @@ async def decide(
             detail="This learning session is complete and cannot be advanced.",
         )
 
-    # Scope to the current stage: valid_choice_ids() is the union across every
-    # stage, which would let a learner answer a stage they are not on.
-    allowed = {c["id"] for c in content.choices_for_stage(stage_before)}
-    if not allowed:
-        allowed = set(content.valid_choice_ids()) or set(_VALID_CHOICES)
-    if choice not in allowed:
+    # The browser submits the opaque id from this attempt. Resolving it here
+    # keeps grade_decision on the canonical choice id. Listing the canonical
+    # ids in the error would put the cue back in the response.
+    pool = _resolvable_pool(content, stage_before)
+    canonical_choice = resolve_submitted(
+        choice,
+        pool,
+        stage=stage_before,
+        id_seed=_id_seed(row),
+    )
+    if canonical_choice is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid choice '{choice}' for stage '{stage_before}'. Expected one of: {sorted(allowed)}",
+            detail=f"That choice is not available for stage '{stage_before}'.",
         )
+    choice = canonical_choice
 
     state = row["state"]
     if isinstance(state, str):
@@ -1307,8 +1447,8 @@ async def decide(
                 updated_at = NOW()
             WHERE id = :id
             RETURNING id, org_id, scenario, learner_id, state, stage, risk, competency,
-                      scenario_version_id, track_version_id, learner_rationale,
-                      learner_confidence, created_at, updated_at
+                      option_order_seed, scenario_version_id, track_version_id,
+                      learner_rationale, learner_confidence, created_at, updated_at
             """
         ),
         {
@@ -1426,4 +1566,4 @@ async def decide(
         risk=new_risk,
         stage=new_stage,
     )
-    return _row_to_out(out_row)
+    return _session_out(out_row, content)

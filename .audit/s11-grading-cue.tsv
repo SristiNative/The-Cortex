@@ -1,0 +1,6 @@
+time	phase	decision	reason	evidence	result
+2026-11-17T20:20:00Z	design	Store option_order_seed on scenario_sessions and shuffle with HMAC Fisher-Yates	Replay and debrief must rebuild the same order; a null seed keeps authored order for older attempts	migrations/046_option_order_and_choice_ids.sql	applied
+2026-11-17T20:20:00Z	design	Derive browser choice ids with HMAC under CORTEX_SHUFFLE_KEY, not JWT_SECRET	A served id must not be a stable predictor of correctness, and the signing key must stay separate	core/agents/option_order.py	graded by canonical id
+2026-11-17T20:25:00Z	content	Rename telling choice ids with a public hash and a forward migration; do not edit labels	lint fails on _correct and _controlled in content; published rows are immutable except for this reviewed rename	content/practices/scenarios_v1_1.json	35 stages renamed, 23/50 longest unchanged
+2026-11-17T20:40:00Z	test	Keep grading on canonical choice_id	tests/test_grader.py and evaluation fixtures resolve the same choice	pytest	pass
+2026-11-17T20:45:00Z	verify	Return a session list from the practices accessibility stub	The stub object crashed Practice Library before main mounted; not an option-order assumption	frontend/e2e/accessibility.spec.ts	playwright pass

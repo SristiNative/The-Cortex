@@ -53,6 +53,9 @@ jobs:
       - name: Practice library framework claims
         run: python scripts/check_framework_claims.py
 
+      - name: Option cue lint
+        run: python scripts/lint_option_cues.py
+
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
