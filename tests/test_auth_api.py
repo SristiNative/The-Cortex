@@ -151,6 +151,47 @@ async def test_register_then_login_and_token_allows_org_scoped_read(client: Test
 
 
 @pytest.mark.asyncio
+async def test_register_response_includes_admin_role(client: TestClient) -> None:
+    """The org creator is an admin on the register payload, same fields as login.
+
+    The shell reads this role before the next sign-in. Login already returns it
+    at the top level and under user; register has to do the same.
+    """
+    if not await database_ready():
+        pytest.skip("database not reachable")
+
+    suffix = uuid.uuid4().hex[:12]
+    email = f"pytest-role-{suffix}@example.com"
+    password = "pytest-register-role-12"
+    reg = client.post(
+        "/api/v1/auth/register",
+        json={
+            "company_name": f"Role Tenant {suffix}",
+            "jurisdiction": "EU",
+            "industry": "Technology",
+            "email": email,
+            "password": password,
+            "full_name": "Role Admin",
+        },
+    )
+    if reg.status_code == 503:
+        pytest.skip("registration unavailable (migrations / DB)")
+    assert reg.status_code == 200, reg.text
+    body = reg.json()
+    assert body["role"].lower() == "admin"
+    assert body["user"]["role"] == body["role"]
+
+    login_r = client.post(
+        "/api/v1/auth/token",
+        data={"username": email, "password": password},
+    )
+    assert login_r.status_code == 200, login_r.text
+    login_body = login_r.json()
+    assert login_body["role"] == body["role"]
+    assert login_body["user"]["role"] == body["user"]["role"]
+
+
+@pytest.mark.asyncio
 async def test_logout_is_owned_idempotent_and_refresh_rotates_under_rls(
     client: TestClient,
 ) -> None:

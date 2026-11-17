@@ -1,0 +1,19 @@
+Same tests after the register response and Register.tsx session write.
+
+pytest tests/test_auth_api.py::test_register_response_includes_admin_role
+1 passed
+ruff check api/auth.py tests/test_auth_api.py --ignore E501
+All checks passed
+
+vitest src/pages/Register.adminRole.test.tsx
+1 passed
+
+playwright e2e/register-admin-role.spec.ts
+1 passed
+Sidebar showed Admin, Team, Instructor, Settings, and Scenario studio after skip.
+
+scripts/verify.sh 20261117T204917Z-4718
+OVERALL PASS
+pytest 233 passed
+playwright 8 passed (includes register-admin-role)
+mypy-report ISSUES (report-only, non-blocking)

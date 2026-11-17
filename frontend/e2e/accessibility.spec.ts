@@ -24,9 +24,11 @@ async function authenticate(page: Page): Promise<void> {
   });
   await page.route("**/api/v1/**", async (route) => {
     const url = route.request().url();
+    // Session history is an array. An object here makes PracticeLibrary call
+    // .slice on it and the shell unmounts before the accessibility check.
     const body = url.includes("learning-plan")
       ? { practices: [], tracks: [] }
-      : url.includes("practices")
+      : url.includes("/learning/sessions") || url.includes("practices")
         ? []
         : { users: [] };
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });

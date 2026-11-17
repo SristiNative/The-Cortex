@@ -340,6 +340,9 @@ async def register(
         user_id=user_id,
         refresh_ttl_days=REFRESH_TOKEN_EXPIRE_DAYS,
     )
+    # The yielded DB session commits only after the body is sent. The client
+    # uses this token on the next request, so the new user must be visible first.
+    await session.commit()
 
     return {
         "access_token": access,
@@ -347,7 +350,21 @@ async def register(
         "token_type": "bearer",
         "expires_in": 60 * int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60")),
         "org_id": org_id,
+        # Same role fields as /auth/token. The shell reads them before the next sign-in.
+        "role": user_row["role"],
+        "is_demo": user_row["is_demo"],
+        "onboarding_complete": user_row["onboarding_complete"],
         "onboarding_step": 1,
+        "user": {
+            "name": payload.full_name.strip() or str(payload.email).split("@")[0],
+            "email": str(payload.email),
+            "role": user_row["role"],
+            "entity": org_id,
+            "org_id": org_id,
+            "is_demo": user_row["is_demo"],
+            "onboarding_complete": user_row["onboarding_complete"],
+            "onboarding_step": 1,
+        },
         "message": "Account created. Complete setup.",
     }
 
