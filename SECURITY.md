@@ -7,6 +7,14 @@
 | 0.7.x   | ✅ Yes    |
 | below 0.7 | ❌ No     |
 
+## Burned development credentials
+
+Development credentials were committed in `.cursor/environment.json`, `AGENTS.md`, `.cursor/install.sh`, `docs/CORTEX_SETUP.md`, and related docs and scripts. The affected settings are `JWT_SECRET`, `POSTGRES_PASSWORD` / `PGPASSWORD`, `COMPLIANCE_ENGINE_STUB_PASSWORD`, `COMPLIANCE_ENGINE_STUB_ACCESS_TOKEN`, `CORTEX_LEGACY_DEMO_PASSWORD`, and the built-in JWT placeholder `_DEV_SECRET_DEFAULT` (defined in `core/burned_dev_secrets.py` and used by `core/security.py`).
+
+Those values are burned. Do not use them anywhere, including local development. Git history was not rewritten: the values remain in older commits and in public forks and clones, and rewriting history would not unpublish them. Anything that was used outside local development is rotated by the repository owner before the change that records this note is merged.
+
+Production startup refuses to run when `JWT_SECRET` (or `CORTEX_SECRET_KEY`) is missing or equal to one of these known development values. A custom gitleaks rule fails CI if the known strings are added again outside the denylist module and the gitleaks config.
+
 ## Reporting a Vulnerability
 
 **Do NOT open a public GitHub issue for security vulnerabilities.**
@@ -63,7 +71,7 @@ Historical snapshots (not current posture) live under [docs/archive/](docs/archi
 
 ## Known Development Limitations
 
-- **JWT_SECRET default** — not production-safe. Always set `JWT_SECRET` environment variable.
+- **JWT_SECRET** — required. Production also refuses known development values. See "Burned development credentials" above. Generate a unique value per environment.
 - **CORS** — set `FRONTEND_URL` env var to your production domain.
 - **HTTPS** — terminate TLS at the production proxy/CDN and set
   `CORTEX_ENVIRONMENT=production` plus `CORTEX_HTTPS_ENABLED=1`.

@@ -15,14 +15,16 @@ from jwt.exceptions import InvalidTokenError
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.burned_dev_secrets import BURNED_DEV_SECRETS, DEV_JWT_PLACEHOLDER
 from core.canonical_roles import normalize_canonical_role
-from core.environment import non_production_flag_enabled
+from core.environment import is_production_environment, non_production_flag_enabled
 from core.tenant import set_tenant_context
 from db.deps import get_db
 
 logger = structlog.get_logger()
 
-_DEV_SECRET_DEFAULT = "cortex-dev-jwt-signing-placeholder-not-for-production"  # nosec B105
+# The literal lives in the denylist module so this file does not repeat a burned value.
+_DEV_SECRET_DEFAULT = DEV_JWT_PLACEHOLDER  # nosec B105
 
 
 def _dev_secret_opt_in() -> bool:
@@ -31,7 +33,17 @@ def _dev_secret_opt_in() -> bool:
     ).lower() in ("1", "true", "yes")
 
 
-_configured_secret = os.getenv("JWT_SECRET") or os.getenv("CORTEX_SECRET_KEY")
+_configured_secret = (os.getenv("JWT_SECRET") or os.getenv("CORTEX_SECRET_KEY") or "").strip()
+if is_production_environment() and (
+    not _configured_secret or _configured_secret in BURNED_DEV_SECRETS
+):
+    # A published dev key in production lets anyone mint a token for any org_id.
+    # RLS binds app.current_org from that claim, so the same key defeats tenant
+    # isolation. Opt-in flags do not apply here: production has no dev key.
+    raise RuntimeError(
+        "Refusing to start in production: JWT_SECRET (or CORTEX_SECRET_KEY) "
+        "is missing or matches a known development value."
+    )
 if not _configured_secret and not _dev_secret_opt_in():
     # Fail closed rather than fall back to a key that ships in this repo. That key
     # lets anyone mint a token for any org_id, and because RLS binds app.current_org

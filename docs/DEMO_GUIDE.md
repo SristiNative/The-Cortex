@@ -5,7 +5,7 @@
 ### Prerequisites
 
 - Docker running
-- `POSTGRES_PASSWORD=cortex-dev docker compose up -d postgres`
+- Set `POSTGRES_PASSWORD` (see `scripts/generate_dev_env.sh`), then `docker compose up -d postgres`
 - Schema applied (`bash scripts/apply_cortex_schema.sh`)
 - API on `:8000`, frontend: `cd frontend && npm run dev`
 - Open http://localhost:3000 in incognito

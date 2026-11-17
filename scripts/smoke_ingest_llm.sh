@@ -7,7 +7,7 @@
 #   SMOKE_PASSWORD     default cortex-ciso-2026
 #
 # Usage:
-#   POSTGRES_PASSWORD=cortex-dev docker compose up -d api
+#   POSTGRES_PASSWORD="$POSTGRES_PASSWORD" docker compose up -d api
 #   bash scripts/smoke_ingest_llm.sh
 
 set -euo pipefail

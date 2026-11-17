@@ -15,8 +15,8 @@ fi
 
 export POSTGRES_PASSWORD=release-verification-password
 export JWT_SECRET=release-verification-jwt-secret-at-least-32-characters
-export COMPLIANCE_ENGINE_STUB_PASSWORD=release-verification-stub-password
-export COMPLIANCE_ENGINE_STUB_ACCESS_TOKEN=release-verification-stub-token
+# Nothing in the API reads these. Compose must validate without them.
+unset COMPLIANCE_ENGINE_STUB_PASSWORD COMPLIANCE_ENGINE_STUB_ACCESS_TOKEN
 
 if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
   docker compose config --quiet
