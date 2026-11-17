@@ -4,7 +4,7 @@
 # Uses cyber-essentials-v3.1 with CORTEX_ASSESSMENT_MAX_CONTROLS capped in compose (default 5).
 #
 # Usage:
-#   POSTGRES_PASSWORD=cortex-dev docker compose up -d api
+#   POSTGRES_PASSWORD="$POSTGRES_PASSWORD" docker compose up -d api
 #   bash scripts/smoke_assessment_llm.sh
 
 set -euo pipefail

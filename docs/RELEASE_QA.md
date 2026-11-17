@@ -88,7 +88,7 @@ bash scripts/smoke_assessment_llm.sh
 
 ```bash
 docker compose run --rm --no-deps \
-  -e DATABASE_URL=postgresql+asyncpg://cortex:cortex-dev@postgres:5432/cortex \
+  -e DATABASE_URL=postgresql+asyncpg://cortex:${POSTGRES_PASSWORD}@postgres:5432/cortex \
   -e PYTHONPATH=/app \
   -e CORTEX_DISABLE_RATE_LIMIT=1 -e CORTEX_TESTING=1 \
   -v "$(pwd)":/app -w /app api \

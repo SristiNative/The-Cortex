@@ -9,8 +9,15 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-PG_USER="cortex"          # migration role (owns schema)
-PG_PASSWORD="cortex-dev"  # dev-only password used by both roles on this VM
+# Random dev credentials live in gitignored .env.local, generated once per VM.
+# Re-running install keeps that file and aligns the database roles to it.
+bash "$ROOT/scripts/generate_dev_env.sh"
+set -a
+# shellcheck disable=SC1091
+source "$ROOT/.env.local"
+set +a
+PG_USER="cortex"  # migration role (owns schema)
+PG_PASSWORD="${POSTGRES_PASSWORD:?POSTGRES_PASSWORD missing from .env.local}"
 PG_DB="cortex"
 
 echo "==> Installing system packages (PostgreSQL 16, Python venv, build tools)"
@@ -30,7 +37,7 @@ echo "==> Provisioning database roles and database (idempotent)"
 if ! sudo -u postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='${PG_USER}'" | grep -q 1; then
   sudo -u postgres psql -c "CREATE USER ${PG_USER} WITH PASSWORD '${PG_PASSWORD}' CREATEDB;"
 fi
-sudo -u postgres psql -c "ALTER ROLE ${PG_USER} WITH CREATEROLE;"
+sudo -u postgres psql -c "ALTER ROLE ${PG_USER} WITH PASSWORD '${PG_PASSWORD}' CREATEROLE;"
 if ! sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='${PG_DB}'" | grep -q 1; then
   sudo -u postgres psql -c "CREATE DATABASE ${PG_DB} OWNER ${PG_USER};"
 fi

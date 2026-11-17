@@ -235,6 +235,8 @@ jobs:
           # Only required if this repo ever moves under a GitHub Organization —
           # personal-account repos don't need a license key. See gitleaks.io.
           GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+          # Adds the burned-dev-credential rule. The CLI also auto-loads this path.
+          GITLEAKS_CONFIG: .gitleaks.toml
 
   release-gates:
     name: Release — Clean Install + Upgrade
