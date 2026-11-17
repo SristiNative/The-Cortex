@@ -1,0 +1,21 @@
+verify.sh 20261117T204538Z-13617
+postgres-mode native
+GATE           RESULT   SECONDS
+-------------- -------- -------
+postgres       PASS     <1
+migrations     PASS     1
+ruff           PASS     <1
+bandit         PASS     1
+mypy-strict    PASS     4
+mypy-report    ISSUES   7
+pytest         PASS     29
+tsc            PASS     4
+eslint         PASS     2
+vitest         PASS     7
+build          PASS     5
+api            PASS     2
+ui             PASS     1
+smoke          PASS     1
+playwright     PASS     78
+-------------- -------- -------
+OVERALL        PASS
