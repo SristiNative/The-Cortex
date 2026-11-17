@@ -7,7 +7,7 @@ import hashlib
 import inspect
 import json
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Sequence
 
 import structlog
 from sqlalchemy import text
@@ -20,18 +20,43 @@ logger = structlog.get_logger()
 # Advisory lock key — serialises hash-chain tail reads across connections.
 _AUDIT_CHAIN_LOCK_KEY = 872_014_01
 
-# Per-org tail. The Evidence Vault lists one tenant's window and walks
-# prev_hash against the previous *displayed* row; a global chain makes that
-# walk fail whenever another org (or a fire-and-forget standalone write)
-# inserts between two of this tenant's events. Index is (org_id, created_at).
+# v1 rows stay on the preimage compute_entry_hash has always used. v2 rows are a
+# new chain: the first one for a tenant does not point at the v1 head.
+HASH_VERSION_V1 = 1
+HASH_VERSION_V2 = 2
+
+# Domain tag mixed into the per-tenant v2 genesis prev_hash. Keeping it outside
+# the row preimage means a v1 hash cannot be reused as the start of a v2 chain
+# by rearranging fields.
+V2_GENESIS_DOMAIN = "astra.audit.v2-genesis"
+
+
+class AuditOrgContextError(RuntimeError):
+    """The caller's transaction is not bound to the audit row's organisation.
+
+    append_audit_log does not set app.current_org. The caller already has to
+    bind the transaction (set_tenant_context / bind_writable_org). Setting the
+    GUC here would let one write replace the tenant the rest of the transaction
+    is judged against.
+    """
+
+
+class AuditChainLinkError(ValueError):
+    """A v2 row refused to continue anything other than this tenant's v2 chain."""
+
+
+# Open v2 tail only. v1 rows are a closed chain and must not become a predecessor.
+# Index is (org_id, hash_version, created_at, id).
 _ORG_TAIL_SQL = """
     SELECT head.hash, count(*) OVER () AS head_count
     FROM audit_log AS head
     WHERE head.org_id IS NOT DISTINCT FROM :org_id
+      AND head.hash_version = 2
       AND NOT EXISTS (
         SELECT 1
         FROM audit_log AS child
         WHERE child.org_id IS NOT DISTINCT FROM head.org_id
+          AND child.hash_version = 2
           AND child.prev_hash = head.hash
       )
     ORDER BY head.created_at DESC, head.id DESC
@@ -58,6 +83,11 @@ def compute_entry_hash(
     payload_json: str,
     prev_hash: str | None,
 ) -> str:
+    """Legacy v1 preimage. Kept byte-for-byte so existing rows still verify.
+
+    actor, org_id and created_at are deliberately absent: that is the gap v2
+    closes. Do not add them here — a v1 row was not hashed over them.
+    """
     material = "|".join(
         [
             action or "",
@@ -68,6 +98,138 @@ def compute_entry_hash(
         ]
     )
     return hashlib.sha256(material.encode("utf-8")).hexdigest()
+
+
+def length_prefixed(value: str) -> bytes:
+    """One field: ASCII byte-count, a colon, then the UTF-8 bytes.
+
+    The count is bytes, not characters, so a multi-byte code point cannot be
+    re-cut into a neighbour field. ``a|b`` + ``c`` and ``a`` + ``b|c`` therefore
+    cannot share a preimage the way a pipe join can.
+    """
+    raw = value.encode("utf-8")
+    return str(len(raw)).encode("ascii") + b":" + raw
+
+
+def length_prefixed_join(fields: Sequence[str]) -> bytes:
+    """Concatenate length-prefixed fields. The encoding is injective."""
+    return b"".join(length_prefixed(field) for field in fields)
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def canonical_timestamp(moment: datetime) -> str:
+    """UTC timestamp with a fixed 6-digit fraction.
+
+    timestamptz stores microseconds. ``isoformat()`` omits the fraction when it
+    is zero, so a value hashed as ``T00:00:00+00:00`` would not match the
+    ``T00:00:00.000000+00:00`` a later read would produce. This form is what v2
+    hashes and what a read back of that same instant canonicalises to.
+    """
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    else:
+        moment = moment.astimezone(timezone.utc)
+    return moment.strftime("%Y-%m-%dT%H:%M:%S.%f+00:00")
+
+
+def freeze_created_at(moment: datetime | None = None) -> tuple[datetime, str]:
+    """Fix the instant that will be stored and the exact text that will be hashed.
+
+    The driver binds a datetime (asyncpg rejects a timestamp string). The text
+    is what goes into the preimage, and it is the canonical form of that same
+    instant, so a later read hashes back to the same bytes.
+    """
+    moment = moment or _utcnow()
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    else:
+        moment = moment.astimezone(timezone.utc)
+    moment = datetime(
+        moment.year,
+        moment.month,
+        moment.day,
+        moment.hour,
+        moment.minute,
+        moment.second,
+        moment.microsecond,
+        tzinfo=timezone.utc,
+    )
+    return moment, canonical_timestamp(moment)
+
+
+def v2_genesis_prev_hash(org_id: str) -> str:
+    """Prev-hash of the first v2 row for one organisation.
+
+    SHA-256 over the length-prefixed pair (domain tag, org_id). It is not a row
+    hash, and it is different for every tenant, so the new chain cannot be
+    joined onto a v1 head or onto another tenant's v2 chain.
+    """
+    material = length_prefixed(V2_GENESIS_DOMAIN) + length_prefixed(org_id)
+    return hashlib.sha256(material).hexdigest()
+
+
+def canonical_v2_preimage(
+    *,
+    org_id: str,
+    actor: str,
+    created_at: str,
+    action: str,
+    resource_type: str | None,
+    resource_id: str | None,
+    payload_json: str,
+    prev_hash: str,
+) -> bytes:
+    """v2 preimage. Field order is part of the chain contract.
+
+    org_id, actor, created_at, action, resource_type, resource_id, payload, prev_hash.
+    Missing resource fields encode as empty, matching the v1 treatment of NULL.
+    ``created_at`` is the canonical timestamp text, not a datetime.
+    """
+    return length_prefixed_join(
+        (
+            org_id,
+            actor,
+            created_at,
+            action or "",
+            resource_type or "",
+            resource_id or "",
+            payload_json,
+            prev_hash,
+        )
+    )
+
+
+def v2_preimage_text(**kwargs: Any) -> str:
+    """UTF-8 text of the v2 preimage, so a browser can hash the same bytes."""
+    return canonical_v2_preimage(**kwargs).decode("utf-8")
+
+
+def compute_entry_hash_v2(
+    *,
+    org_id: str,
+    actor: str,
+    created_at: str,
+    action: str,
+    resource_type: str | None,
+    resource_id: str | None,
+    payload_json: str,
+    prev_hash: str,
+) -> str:
+    return hashlib.sha256(
+        canonical_v2_preimage(
+            org_id=org_id,
+            actor=actor,
+            created_at=created_at,
+            action=action,
+            resource_type=resource_type,
+            resource_id=resource_id,
+            payload_json=payload_json,
+            prev_hash=prev_hash,
+        )
+    ).hexdigest()
 
 
 async def _result_first(result: Any) -> Any:
@@ -142,6 +304,7 @@ class AuditFabric:
                             """
                             SELECT hash FROM audit_log
                             WHERE org_id = :org_id
+                              AND hash_version = 2
                             ORDER BY created_at DESC, id DESC
                             LIMIT 1
                             """
@@ -242,6 +405,61 @@ class AuditFabric:
 audit_fabric = AuditFabric()
 
 
+async def _setting_value(result: Any) -> Any:
+    scalar = getattr(result, "scalar", None)
+    if scalar is None:
+        return None
+    value = scalar() if callable(scalar) else scalar
+    if inspect.isawaitable(value):
+        value = await value
+    return value
+
+
+async def _assert_org_context(session: Any, org_id: str) -> None:
+    """Refuse the write unless this transaction is already bound to org_id."""
+    result = await session.execute(text("SELECT current_setting('app.current_org', true)"))
+    bound = str(await _setting_value(result) or "").strip()
+    if bound != org_id:
+        logger.warning(
+            "audit_org_context_mismatch",
+            bound_org=bound or None,
+            audit_org=org_id,
+        )
+        raise AuditOrgContextError(
+            f"app.current_org {bound!r} does not match audit organisation {org_id!r}"
+        )
+
+
+async def _assert_v2_predecessor(session: Any, org_id: str, prev_hash: str) -> None:
+    """A pinned predecessor is the tenant genesis or a v2 row of this tenant."""
+    if prev_hash == v2_genesis_prev_hash(org_id):
+        return
+    row = await _result_first(
+        await session.execute(
+            text(
+                """
+                SELECT hash_version
+                FROM audit_log
+                WHERE org_id IS NOT DISTINCT FROM :org_id
+                  AND hash = :hash
+                LIMIT 1
+                """
+            ),
+            {"org_id": org_id, "hash": prev_hash},
+        )
+    )
+    version: int | None = None
+    if row is not None:
+        try:
+            version = int(row[0])
+        except (TypeError, ValueError, IndexError):
+            version = None
+    if version != HASH_VERSION_V2:
+        raise AuditChainLinkError(
+            "v2 audit rows cannot link to a predecessor that is not a v2 row of this organisation"
+        )
+
+
 async def append_audit_log(
     session: AsyncSession,
     *,
@@ -257,14 +475,20 @@ async def append_audit_log(
     prev_hash_override: str | None = None,
 ) -> str:
     """
-    Insert one audit row on the caller's session (same transaction as the mutation).
+    Insert one v2 audit row on the caller's session (same transaction as the mutation).
 
-    Hash-chains each row to prev_hash so tampering is detectable. Returns the new hash.
+    The caller must already have bound ``app.current_org`` to ``org_id``. This
+    function checks that binding and does not set it.
+
+    Each organisation's v2 chain starts at ``v2_genesis_prev_hash(org_id)`` and
+    never continues a v1 hash. ``created_at`` is fixed before the hash is
+    computed and stored as that same instant. Returns the new hash.
 
     prev_hash_override pins the predecessor when the caller already has it (the
-    .start hash of a start/complete pair). The tail query orders by created_at
-    then UUID id; two inserts in one transaction share a timestamp, so the
-    "latest" row is whichever UUID sorts higher — not the row just written.
+    .start hash of a start/complete pair). It must itself be a v2 hash of this
+    organisation, or that organisation's v2 genesis. The tail query orders by
+    created_at then UUID id; two inserts in one transaction share a timestamp,
+    so the "latest" row is whichever UUID sorts higher — not the row just written.
     """
     resolved_action = action or event_type
     if not resolved_action:
@@ -277,10 +501,11 @@ async def append_audit_log(
     payload_json = canonical_payload_json(payload_dict)
     if not resolved_org:
         raise ValueError("Audit events require an organisation id")
-    await session.execute(
-        text("SELECT set_config('app.current_org', :org_id, true)"),
-        {"org_id": str(resolved_org)},
-    )
+    resolved_org = str(resolved_org).strip()
+    if not resolved_org:
+        raise ValueError("Audit events require an organisation id")
+    resolved_actor = str(resolved_actor)
+    await _assert_org_context(session, resolved_org)
 
     # Serialise chain extension for this transaction (SELECT FOR UPDATE needs UPDATE priv).
     await session.execute(
@@ -289,12 +514,20 @@ async def append_audit_log(
     )
     if prev_hash_override:
         prev_hash = prev_hash_override
+        await _assert_v2_predecessor(session, resolved_org, prev_hash)
     else:
-        # A new org starts its own chain. Falling back to the process-global tail
-        # would graft this tenant onto someone else's history.
+        # No v2 row yet: start a fresh chain. Do not continue the v1 head.
         prev_hash = await _org_tail_hash(session, resolved_org)
+        if prev_hash is None:
+            prev_hash = v2_genesis_prev_hash(resolved_org)
 
-    row_hash = compute_entry_hash(
+    # Fixed before hashing. The row stores this instant, not a database now(),
+    # so the clock cannot move between the hash and the insert.
+    created_at, created_at_text = freeze_created_at()
+    row_hash = compute_entry_hash_v2(
+        org_id=resolved_org,
+        actor=resolved_actor,
+        created_at=created_at_text,
         action=resolved_action,
         resource_type=resolved_type,
         resource_id=resolved_id,
@@ -307,11 +540,12 @@ async def append_audit_log(
             """
             INSERT INTO audit_log (
                 org_id, actor, action, resource_type, resource_id,
-                payload, hash, prev_hash
+                payload, hash, prev_hash, created_at, hash_version
             )
             VALUES (
                 :org_id, :actor, :action, :resource_type, :resource_id,
-                CAST(:payload AS jsonb), :hash, :prev_hash
+                CAST(:payload AS jsonb), :hash, :prev_hash,
+                :created_at, :hash_version
             )
             """
         ),
@@ -324,6 +558,8 @@ async def append_audit_log(
             "payload": payload_json,
             "hash": row_hash,
             "prev_hash": prev_hash,
+            "created_at": created_at,
+            "hash_version": HASH_VERSION_V2,
         },
     )
     audit_fabric._tail_hash = row_hash
@@ -332,62 +568,36 @@ async def append_audit_log(
 
 
 async def _persist_audit_entry_standalone(entry: dict[str, Any]) -> None:
+    """Own a transaction, bind its tenant, then append. The append asserts the bind."""
     if not await database_ready():
         logger.warning("audit_fabric_db_unreachable", action=entry.get("action"))
         return
     try:
-        async with engine.begin() as conn:
-            # engine.begin() yields AsyncConnection; wrap via raw SQL only.
-            session_proxy = conn
-            org_id = str(entry.get("org_id") or "").strip()
-            if not org_id:
-                raise ValueError("Standalone audit events require an organisation id")
-            await session_proxy.execute(
+        from db.session import async_session_factory
+
+        org_id = str(entry.get("org_id") or "").strip()
+        if not org_id:
+            raise ValueError("Standalone audit events require an organisation id")
+        payload = entry.get("payload")
+        resource_type = entry.get("resource_type")
+        resource_id = entry.get("resource_id")
+        async with async_session_factory() as session:
+            # This transaction has no caller to bind it. The GUC is set here,
+            # and append_audit_log only checks that the bind matches the row.
+            await session.execute(
                 text("SELECT set_config('app.current_org', :org_id, true)"),
                 {"org_id": org_id},
             )
-            await session_proxy.execute(
-                text("SELECT pg_advisory_xact_lock(:k)"),
-                {"k": _AUDIT_CHAIN_LOCK_KEY},
-            )
-            prev_hash = await _org_tail_hash(session_proxy, org_id)
-            payload_json = canonical_payload_json(entry.get("payload"))
-            action = str(entry.get("action") or "")
-            resource_type = entry.get("resource_type")
-            resource_id = entry.get("resource_id")
-            row_hash = compute_entry_hash(
-                action=action,
+            await append_audit_log(
+                session,
+                action=str(entry.get("action") or ""),
                 resource_type=str(resource_type) if resource_type is not None else None,
                 resource_id=str(resource_id) if resource_id is not None else None,
-                payload_json=payload_json,
-                prev_hash=prev_hash,
+                payload=payload if isinstance(payload, dict) else {},
+                org_id=org_id,
+                actor=str(entry.get("actor") or "system"),
             )
-            await session_proxy.execute(
-                text(
-                    """
-                    INSERT INTO audit_log (
-                        org_id, actor, action, resource_type, resource_id,
-                        payload, hash, prev_hash
-                    )
-                    VALUES (
-                        :org_id, :actor, :action, :resource_type, :resource_id,
-                        CAST(:payload AS jsonb), :hash, :prev_hash
-                    )
-                    """
-                ),
-                {
-                    "org_id": org_id,
-                    "actor": entry.get("actor") or "system",
-                    "action": action,
-                    "resource_type": resource_type,
-                    "resource_id": resource_id,
-                    "payload": payload_json,
-                    "hash": row_hash,
-                    "prev_hash": prev_hash,
-                },
-            )
-            audit_fabric._tail_hash = row_hash
-            audit_fabric._tail_loaded = True
+            await session.commit()
     except Exception as e:
         logger.warning(
             "audit_fabric_persist_failed",

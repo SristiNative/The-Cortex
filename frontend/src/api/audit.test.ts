@@ -113,6 +113,95 @@ describe("verifyChain", () => {
   });
 });
 
+describe("verifyChain across hash versions", () => {
+  it("accepts a v2 genesis that does not point at the v1 head", async () => {
+    // v2 starts a fresh chain. Linking it to the v1 head would make an upgrade
+    // look like tampering, which is the failure this split exists to avoid.
+    const legacyMaterial = ["legacy.action", "session", "res-0", "{}", ""].join("|");
+    const legacyHash = await sha256Hex(legacyMaterial);
+    const v2Material = "v2-preimage-not-a-pipe-join";
+    const v2Hash = await sha256Hex(v2Material);
+    const entries: AuditEntry[] = [
+      {
+        id: "v2",
+        org_id: "org-1",
+        actor: "learner@example.com",
+        action: "learning.session.start",
+        resource_type: "session",
+        resource_id: "res-1",
+        payload: {},
+        hash: v2Hash,
+        prev_hash: "a".repeat(64),
+        created_at: "2026-01-02T00:00:00.000000+00:00",
+        hash_version: 2,
+        hash_material: v2Material,
+      },
+      {
+        id: "v1",
+        org_id: "org-1",
+        actor: "learner@example.com",
+        action: "legacy.action",
+        resource_type: "session",
+        resource_id: "res-0",
+        payload: {},
+        hash: legacyHash,
+        prev_hash: GENESIS,
+        created_at: "2026-01-01T00:00:00.000000+00:00",
+        hash_version: 1,
+        hash_material: legacyMaterial,
+      },
+    ];
+
+    const result = await verifyChain(entries);
+
+    expect(result.ok).toBe(true);
+    expect(result.checked).toBe(2);
+    expect(result.headHash).toBe(v2Hash);
+  });
+
+  it("still rejects a broken link inside the v2 chain", async () => {
+    const firstMaterial = "v2-first";
+    const firstHash = await sha256Hex(firstMaterial);
+    const secondMaterial = "v2-second";
+    const secondHash = await sha256Hex(secondMaterial);
+    const entries: AuditEntry[] = [
+      {
+        id: "second",
+        org_id: "org-1",
+        actor: "learner@example.com",
+        action: "second",
+        resource_type: null,
+        resource_id: null,
+        payload: {},
+        hash: secondHash,
+        prev_hash: "f".repeat(64),
+        created_at: "2026-01-02T00:00:00.000000+00:00",
+        hash_version: 2,
+        hash_material: secondMaterial,
+      },
+      {
+        id: "first",
+        org_id: "org-1",
+        actor: "learner@example.com",
+        action: "first",
+        resource_type: null,
+        resource_id: null,
+        payload: {},
+        hash: firstHash,
+        prev_hash: "a".repeat(64),
+        created_at: "2026-01-01T00:00:00.000000+00:00",
+        hash_version: 2,
+        hash_material: firstMaterial,
+      },
+    ];
+
+    const result = await verifyChain(entries);
+
+    expect(result.ok).toBe(false);
+    expect(result.brokenLinkAt).toBe("second");
+  });
+});
+
 describe("sha256Hex", () => {
   it("matches the known digest of the empty string", async () => {
     // Pins the encoding and hex padding against the published SHA-256 test vector,

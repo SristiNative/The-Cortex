@@ -7,15 +7,16 @@
 #
 # Two things make browser-side verification meaningful here:
 #
-#   1. `hash_material` is the exact preimage `core.audit_fabric._compute_hash`
-#      hashed, rebuilt from the stored columns. The browser hashes it and compares
-#      against the stored `hash`. Reconstructing Python's json.dumps(sort_keys=True)
-#      in JavaScript would be a second, subtly divergent canonicaliser, and a
-#      false "tampered" verdict is worse than none — so the canonical form is
-#      produced once, server-side, by the same function that writes it.
-#   2. The chain link is checked client-side without trusting us at all: each row's
-#      prev_hash must equal the previous row's hash. Editing any row in the middle
-#      breaks every hash after it, which is the property the vault claims.
+#   1. `hash_material` is the exact preimage the writer hashed, rebuilt from the
+#      stored columns by the same functions. v1 rows keep the legacy pipe join.
+#      v2 rows use the length-prefixed preimage (org, actor, timestamp included).
+#      The browser hashes that string and compares it to `hash`. Rebuilding
+#      Python's json.dumps(sort_keys=True) in JavaScript would be a second,
+#      subtly divergent canonicaliser, and a false "tampered" verdict is worse
+#      than none.
+#   2. The chain link is checked client-side without trusting us at all: within
+#      one hash_version, each row's prev_hash must equal the previous row's hash.
+#      v2 does not continue the v1 chain, so the two versions are walked apart.
 #
 # audit_log has no RLS policy (016 covers organizations/assessment_results/findings
 # only), so org scoping is an explicit predicate here. Rows with a NULL org_id are
@@ -33,7 +34,14 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.deps import get_db
-from core.audit_fabric import canonical_payload_json, compute_entry_hash
+from core.audit_fabric import (
+    HASH_VERSION_V2,
+    canonical_payload_json,
+    canonical_timestamp,
+    compute_entry_hash,
+    compute_entry_hash_v2,
+    v2_preimage_text,
+)
 from core.security import get_current_user
 from core.tenant import DEMO_ORG_ID, bind_scoped_org, resolve_scoped_org_id
 
@@ -47,7 +55,7 @@ GENESIS_HASH = "0" * 64
 
 _SELECT = """
     SELECT id, org_id, actor, action, resource_type, resource_id,
-           payload, hash, prev_hash, created_at
+           payload, hash, prev_hash, created_at, hash_version
     FROM audit_log
 """
 
@@ -69,6 +77,37 @@ def _row_to_entry(row: Any) -> dict[str, Any]:
     resource_id = row["resource_id"]
     prev_hash = row["prev_hash"]
     payload_json = canonical_payload_json(payload)
+    version = int(row["hash_version"] or 1)
+    created_raw = row["created_at"]
+    created_at = (
+        canonical_timestamp(created_raw)
+        if hasattr(created_raw, "strftime")
+        else str(created_raw)
+    )
+    # The displayed actor defaults for old rows; the preimage uses the stored
+    # value, because that is what was hashed. v2 writes never store a null actor.
+    stored_actor = "" if row["actor"] is None else str(row["actor"])
+    if version >= HASH_VERSION_V2:
+        hash_material = v2_preimage_text(
+            org_id=str(row["org_id"] or ""),
+            actor=stored_actor,
+            created_at=created_at,
+            action=action,
+            resource_type=resource_type,
+            resource_id=resource_id,
+            payload_json=payload_json,
+            prev_hash=str(prev_hash or ""),
+        )
+    else:
+        hash_material = "|".join(
+            [
+                action,
+                str(resource_type or ""),
+                str(resource_id or ""),
+                payload_json,
+                str(prev_hash or ""),
+            ]
+        )
 
     return {
         "id": str(row["id"]),
@@ -80,19 +119,10 @@ def _row_to_entry(row: Any) -> dict[str, Any]:
         "payload": payload,
         "hash": str(row["hash"]),
         "prev_hash": prev_hash or GENESIS_HASH,
-        "created_at": row["created_at"].isoformat()
-        if hasattr(row["created_at"], "isoformat")
-        else str(row["created_at"]),
-        # Preimage, in the same field order core.audit_fabric._compute_hash joins.
-        "hash_material": "|".join(
-            [
-                action,
-                str(resource_type or ""),
-                str(resource_id or ""),
-                payload_json,
-                str(prev_hash or ""),
-            ]
-        ),
+        "created_at": created_at,
+        "hash_version": version,
+        # Exact preimage the writer hashed. v2 is length-prefixed UTF-8 text.
+        "hash_material": hash_material,
     }
 
 
@@ -198,29 +228,55 @@ def _order_newest_first_by_chain(entries: list[dict[str, Any]]) -> list[dict[str
     return ordered if len(ordered) == len(entries) else entries
 
 
+def _recompute_entry_hash(entry: dict[str, Any]) -> str:
+    """Hash the stored columns with the function that wrote this version.
+
+    v2 rows store a non-null actor, so the displayed actor is the hashed actor.
+    ``created_at`` on the entry is already the canonical text that was hashed.
+    """
+    prev = None if entry["prev_hash"] == GENESIS_HASH else entry["prev_hash"]
+    version = int(entry.get("hash_version") or 1)
+    if version >= HASH_VERSION_V2:
+        return compute_entry_hash_v2(
+            org_id=str(entry.get("org_id") or ""),
+            actor=str(entry.get("actor") or ""),
+            created_at=str(entry["created_at"]),
+            action=str(entry["action"] or ""),
+            resource_type=entry.get("resource_type"),
+            resource_id=entry.get("resource_id"),
+            payload_json=canonical_payload_json(entry.get("payload")),
+            prev_hash="" if prev is None else str(prev),
+        )
+    return compute_entry_hash(
+        action=entry["action"],
+        resource_type=entry["resource_type"],
+        resource_id=entry["resource_id"],
+        payload_json=canonical_payload_json(entry["payload"]),
+        prev_hash=prev,
+    )
+
+
 def _verify_window(entries: list[dict[str, Any]]) -> bool:
     """
-    Recompute each hash and check the prev_hash links across one page.
+    Recompute each hash and check prev_hash links, one hash_version at a time.
 
-    Entries arrive newest-first, so this walks in reverse. A window that does not
-    start at the true chain head cannot have its first prev_hash checked against
-    anything, which is why only the links *within* the window are asserted.
+    v2 starts at its own genesis, so a page that contains both versions is not
+    one chain. A window that does not include a version's first row cannot check
+    that row's prev_hash against anything outside the page.
     """
-    oldest_first = list(reversed(entries))
-    for index, entry in enumerate(oldest_first):
-        recomputed = compute_entry_hash(
-            action=entry["action"],
-            resource_type=entry["resource_type"],
-            resource_id=entry["resource_id"],
-            payload_json=canonical_payload_json(entry["payload"]),
-            prev_hash=None if entry["prev_hash"] == GENESIS_HASH else entry["prev_hash"],
-        )
-        if recomputed != entry["hash"]:
-            logger.warning("audit_chain_hash_mismatch", entry_id=entry["id"])
-            return False
-        if index > 0 and entry["prev_hash"] != oldest_first[index - 1]["hash"]:
-            logger.warning("audit_chain_link_broken", entry_id=entry["id"])
-            return False
+    groups: dict[int, list[dict[str, Any]]] = {}
+    for entry in entries:
+        groups.setdefault(int(entry.get("hash_version") or 1), []).append(entry)
+    for group in groups.values():
+        ordered = _order_newest_first_by_chain(group)
+        oldest_first = list(reversed(ordered))
+        for index, entry in enumerate(oldest_first):
+            if _recompute_entry_hash(entry) != entry["hash"]:
+                logger.warning("audit_chain_hash_mismatch", entry_id=entry["id"])
+                return False
+            if index > 0 and entry["prev_hash"] != oldest_first[index - 1]["hash"]:
+                logger.warning("audit_chain_link_broken", entry_id=entry["id"])
+                return False
     return True
 
 

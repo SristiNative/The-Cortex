@@ -20,12 +20,19 @@ export interface AuditEntry {
   prev_hash: string;
   created_at: string;
   /**
-   * The exact preimage the server hashed, rebuilt from the stored columns:
-   * `action|resource_type|resource_id|payload_json|prev_hash`.
+   * 1 = legacy pipe-joined preimage. 2 = length-prefixed preimage that also
+   * covers org, actor and timestamp. Absent on fixtures that predate v2; those
+   * are still one chain.
+   */
+  hash_version?: number;
+  /**
+   * The exact preimage the server hashed, rebuilt from the stored columns.
    *
-   * Sent rather than reassembled here on purpose. `payload_json` is Python's
-   * `json.dumps(..., sort_keys=True)`; a JavaScript reimplementation would diverge
-   * on separators and non-ASCII escaping and call untampered rows tampered.
+   * v1 is `action|resource_type|resource_id|payload_json|prev_hash`. v2 is the
+   * length-prefixed UTF-8 text of org, actor, created_at, action, resource,
+   * payload and prev_hash. Sent rather than reassembled here on purpose:
+   * `payload_json` is Python's `json.dumps(..., sort_keys=True)`, and a
+   * JavaScript reimplementation would diverge and call untampered rows tampered.
    */
   hash_material: string;
 }
@@ -77,24 +84,15 @@ export interface ChainVerification {
   headHash: string;
 }
 
-/**
- * Verify a window of the chain entirely in the browser.
- *
- * Two independent checks. Recomputing each hash catches an edited row; comparing
- * prev_hash against the previous row's hash catches a removed or reordered one,
- * which a per-row hash check alone would miss.
- *
- * `entries` arrive newest-first, so the walk runs in reverse. `onProgress` lets the
- * caller yield a frame between rows so a long chain does not freeze the tab.
- */
-export async function verifyChain(
+async function verifyLinear(
   entries: AuditEntry[],
   onProgress?: (current: number, total: number) => Promise<void> | void,
+  progressTotal = entries.length,
 ): Promise<ChainVerification> {
   const oldestFirst = [...entries].reverse();
   for (let i = 0; i < oldestFirst.length; i++) {
     const entry = oldestFirst[i]!;
-    await onProgress?.(i + 1, oldestFirst.length);
+    await onProgress?.(i + 1, progressTotal);
     const recomputed = await sha256Hex(entry.hash_material);
     if (recomputed !== entry.hash) {
       return {
@@ -119,4 +117,43 @@ export async function verifyChain(
     checked: oldestFirst.length,
     headHash: entries[0]?.hash ?? "",
   };
+}
+
+/**
+ * Verify a window of the chain entirely in the browser.
+ *
+ * Two independent checks. Recomputing each hash catches an edited row; comparing
+ * prev_hash against the previous row's hash catches a removed or reordered one,
+ * which a per-row hash check alone would miss.
+ *
+ * `entries` arrive newest-first, so the walk runs in reverse. When `hash_version`
+ * is present, v1 and v2 are separate chains: a v2 row's prev_hash is its own
+ * genesis, not the last v1 hash. `onProgress` lets the caller yield a frame
+ * between rows so a long chain does not freeze the tab.
+ */
+export async function verifyChain(
+  entries: AuditEntry[],
+  onProgress?: (current: number, total: number) => Promise<void> | void,
+): Promise<ChainVerification> {
+  const splitByVersion = entries.some((entry) => entry.hash_version != null);
+  if (!splitByVersion) {
+    return verifyLinear(entries, onProgress);
+  }
+  const versions = [...new Set(entries.map((entry) => entry.hash_version ?? 1))].sort(
+    (a, b) => a - b,
+  );
+  let checked = 0;
+  let headHash = "";
+  for (const version of versions) {
+    const group = entries.filter((entry) => (entry.hash_version ?? 1) === version);
+    const result = await verifyLinear(group, async (current) => {
+      await onProgress?.(checked + current, entries.length);
+    }, entries.length);
+    if (!result.ok) {
+      return { ...result, checked: checked + result.checked };
+    }
+    checked += result.checked;
+    if (result.headHash) headHash = result.headHash;
+  }
+  return { ok: true, checked, headHash };
 }

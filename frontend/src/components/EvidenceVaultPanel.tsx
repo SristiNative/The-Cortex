@@ -173,6 +173,7 @@ export function EvidenceVaultPanel() {
         timestamp: e.created_at,
         prev_hash: e.prev_hash,
         hash: e.hash,
+        hash_version: e.hash_version ?? null,
         hash_material: e.hash_material,
       })),
     };

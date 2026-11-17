@@ -109,6 +109,8 @@ async def test_b_audit_survives_reload_of_tail() -> None:
 
     action = f"zt_audit_probe_{uuid.uuid4().hex[:10]}"
     async with async_session_factory() as session:
+        # append_audit_log asserts app.current_org; it does not set the GUC.
+        await set_tenant_context(session, "demo-org-001")
         await append_audit_log(
             session,
             action=action,

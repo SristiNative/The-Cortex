@@ -12,7 +12,7 @@ from core.human_review import enqueue_ingestion_human_review
 from core.llm import StructuredCompletionRequest, complete_structured
 from core.llm.mapping_prompt import build_ontology_mapping_request
 from core.llm.mapping_schema import OntologyMappingLLMOutput
-from core.tenant import DEMO_ORG_ID
+from core.tenant import DEMO_ORG_ID, set_tenant_context
 from db.session import async_session_factory
 from ontology.models import (
     ControlRef,
@@ -166,6 +166,8 @@ async def map_chunks_to_ontology(
     if result.confidence_score < CONFIDENCE_THRESHOLD or result.conflicting_evidence:
         result.requires_human_review = True
         async with async_session_factory() as session:
+            # append_audit_log asserts the bind; it no longer sets it.
+            await set_tenant_context(session, org_id)
             await enqueue_ingestion_human_review(
                 session,
                 org_id,
