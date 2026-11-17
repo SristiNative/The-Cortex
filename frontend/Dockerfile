@@ -9,8 +9,11 @@ RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine
 
-ARG ASTRA_VERSION=dev
+# Same rule as the API image: the tag or VERSION file is passed in.
+# The frontend build context does not contain the repo VERSION file.
+ARG ASTRA_VERSION
 ARG VCS_REF=unknown
+RUN test -n "$ASTRA_VERSION"
 LABEL org.opencontainers.image.title="Astra GRC Community Edition Frontend" \
       org.opencontainers.image.version="${ASTRA_VERSION}" \
       org.opencontainers.image.revision="${VCS_REF}" \
