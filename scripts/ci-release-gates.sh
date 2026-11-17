@@ -67,10 +67,16 @@ EOF
 compose_dev up -d --build --wait
 curl --fail --silent "http://127.0.0.1:${ASTRA_PORT}/health" >/dev/null
 
-# TCP, not the container's local trust socket, so a wrong password is rejected.
-compose_dev exec -T postgres \
-  sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U cortex_app -d "$POSTGRES_DB" -Atc "SELECT current_user"' \
-  | grep -qx cortex_app
+# The official Postgres image trusts TCP from 127.0.0.1, so a probe inside
+# the database container succeeds with any password. Ask from the API
+# container over Compose DNS, which matches host scram-sha-256.
+app_role_login() {
+  local password="$1"
+  compose_dev exec -T -e "PGPASSWORD=${password}" api \
+    psql --no-readline -h postgres -U cortex_app -d cortex -Atc "SELECT current_user"
+}
+
+app_role_login "$POSTGRES_PASSWORD" | grep -qx cortex_app
 
 applied="$(
   compose_dev exec -T postgres \
@@ -99,17 +105,11 @@ set +a
 
 compose_dev exec -T api curl --fail --silent --show-error http://127.0.0.1:8000/ready
 
-if compose_dev exec -T postgres \
-  sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U cortex_app -d "$POSTGRES_DB" -Atc "SELECT 1"' \
-  >/dev/null 2>&1; then
+if app_role_login "$POSTGRES_PASSWORD" >/dev/null 2>&1; then
   echo "migration password still authenticates as cortex_app" >&2
   exit 1
 fi
-rotated="$(
-  compose_dev exec -T postgres \
-    sh -c 'PGPASSWORD="$1" psql -h 127.0.0.1 -U cortex_app -d "$POSTGRES_DB" -Atc "SELECT current_user"' \
-    sh "$CORTEX_APP_PASSWORD"
-)"
+rotated="$(app_role_login "$CORTEX_APP_PASSWORD")"
 [[ "$rotated" == "cortex_app" ]]
 
 compose_dev exec -T postgres \

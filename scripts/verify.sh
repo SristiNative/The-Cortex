@@ -271,12 +271,15 @@ export_migration_env() {
   export PGUSER=cortex
   export PGPASSWORD="$PG_PASSWORD"
   export PGDATABASE=cortex
+  # Schema apply no longer copies PGPASSWORD onto cortex_app. This harness
+  # uses one generated secret for both roles; the release API does not.
+  export CORTEX_APP_PASSWORD="$PG_PASSWORD"
 }
 
 export_app_env() {
-  # Same password the migration script copies onto cortex_app. Hex only, so it
-  # needs no URL encoding. Generated per run; never a committed credential.
-  export DATABASE_URL="postgresql+asyncpg://cortex_app:${PG_PASSWORD}@127.0.0.1:${PGPORT}/cortex"
+  # Hex only, so it needs no URL encoding. Generated per run; never a
+  # committed credential. Must match CORTEX_APP_PASSWORD from export_migration_env.
+  export DATABASE_URL="postgresql+asyncpg://cortex_app:${CORTEX_APP_PASSWORD}@127.0.0.1:${PGPORT}/cortex"
 }
 
 start_native_postgres() {

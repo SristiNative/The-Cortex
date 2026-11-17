@@ -280,6 +280,7 @@ jobs:
       PGUSER: cortex
       PGPASSWORD: cortex_ci_test
       PGDATABASE: cortex
+      CORTEX_APP_PASSWORD: cortex_ci_test
       DATABASE_URL: postgresql+asyncpg://cortex_app:cortex_ci_test@localhost:5432/cortex
       PYTHONPATH: "."
       JWT_SECRET: ci-jwt-secret-key-minimum-32-characters-xx

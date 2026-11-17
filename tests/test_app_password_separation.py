@@ -53,6 +53,24 @@ def test_upgrade_rotates_app_password_after_backup() -> None:
     assert "http://127.0.0.1:8000/ready" in text
 
 
+def test_release_gate_password_probe_is_not_loopback_trust() -> None:
+    text = (ROOT / "scripts" / "ci-release-gates.sh").read_text(encoding="utf-8")
+    assert "-h 127.0.0.1" not in text
+    assert "-h postgres" in text
+
+
+def test_playwright_job_sets_app_role_password() -> None:
+    text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    playwright = text.split("name: Frontend — Playwright", 1)[1].split("name: Backend — Mypy", 1)[0]
+    assert "CORTEX_APP_PASSWORD:" in playwright
+
+
+def test_verify_sh_sets_app_password_before_schema_apply() -> None:
+    text = (ROOT / "scripts" / "verify.sh").read_text(encoding="utf-8")
+    assert 'export CORTEX_APP_PASSWORD="$PG_PASSWORD"' in text
+    assert "migration script copies" not in text
+
+
 def test_role_boundary_sql_checks_attributes_and_ownership() -> None:
     text = (ROOT / "scripts" / "assert_cortex_app_boundary.sql").read_text(encoding="utf-8")
     assert "SELECT rolsuper, rolbypassrls, rolcreaterole, rolcreatedb" in text
