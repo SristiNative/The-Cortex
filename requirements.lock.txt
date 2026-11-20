@@ -8,7 +8,7 @@ annotated-doc==0.0.6
     # via fastapi
 annotated-types==0.8.0
     # via pydantic
-anthropic==2.8.0
+anthropic==2.9.0
     # via astra-grc-ce (pyproject.toml)
 anyio==4.16.0
     # via
@@ -42,9 +42,9 @@ deprecated==3.0.1
     # via limits
 docstring-parser==0.18.0
     # via anthropic
-fastapi==0.163.0
+fastapi==0.163.1
     # via astra-grc-ce (pyproject.toml)
-filelock==4.2.10
+filelock==4.2.11
     # via astra-grc-ce (pyproject.toml)
 future==1.0.0
     # via astra-grc-ce (pyproject.toml)
@@ -57,13 +57,13 @@ h11==0.16.0
     #   uvicorn
 httpcore==1.0.9
     # via httpx
-httpcore2==2.16.0
+httpcore2==2.16.2
     # via httpx2
 httptools==0.9.0
     # via uvicorn
 httpx==0.28.1
     # via astra-grc-ce (pyproject.toml)
-httpx2==2.16.0
+httpx2==2.16.2
     # via anthropic
 idna==3.20
     # via
@@ -142,7 +142,7 @@ python-docx==1.2.0
     # via astra-grc-ce (pyproject.toml)
 python-dotenv==1.2.4
     # via uvicorn
-python-multipart==0.0.33
+python-multipart==0.0.34
     # via astra-grc-ce (pyproject.toml)
 pyyaml==6.0.3
     # via
@@ -158,7 +158,7 @@ slowapi==0.1.10
     # via astra-grc-ce (pyproject.toml)
 sniffio==1.3.1
     # via anthropic
-sqlalchemy==2.1.8
+sqlalchemy==2.1.9
     # via astra-grc-ce (pyproject.toml)
 starlette==1.10.0
     # via fastapi
